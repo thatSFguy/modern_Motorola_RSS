@@ -111,7 +111,9 @@ func (c *Conn) exchange(cmd, n byte, addr uint16, payload []byte, want int) ([]b
 			}
 			end := time.Now().Add(300 * time.Millisecond)
 			for len(buf) <= i && time.Now().Before(end) {
-				k, err := c.p.Read(tmp)
+				// Ask for just the bytes due: on Windows a larger read
+				// waits out the 20 ms gap timer after every echo.
+				k, err := c.p.Read(tmp[:i+1-len(buf)])
 				if err != nil {
 					return nil, err
 				}
@@ -126,7 +128,7 @@ func (c *Conn) exchange(cmd, n byte, addr uint16, payload []byte, want int) ([]b
 	}
 	deadline := time.Now().Add(time.Duration(need)*10*time.Millisecond + 1500*time.Millisecond)
 	for len(buf) < need && time.Now().Before(deadline) {
-		k, err := c.p.Read(tmp)
+		k, err := c.p.Read(tmp[:min(len(tmp), need-len(buf))])
 		if err != nil {
 			return nil, err
 		}

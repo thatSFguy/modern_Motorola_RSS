@@ -26,17 +26,17 @@ RSS's own archive files, so the two stay interchangeable.
 | Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for alias, spacing, RX/TX frequency, the whole Radio Wide screen (with RSS's rules), and reading and writing the radio (port picker; backup read, same-radio check, list of changes to confirm, read-back). Saves new files and never overwrites. `mrss ui -sim ARCHIVE` adds a simulated radio to try it without one |
 | Squelch | TPL tones are shown, inferred from two modes RSS labelled. DPL is not decoded. Neither can be edited yet |
 | Radio Wide (F2): option buttons, scan button, mute type, start-up power, time-out timer, rekey, handset, display colour, channels, power-up mode, option board (`mrss radiowide`, `mrss tot`) | **Done**, Talkaround included (mrss builds and maintains its table as RSS does): 26 archives RSS 3.2 saved, one field changed in each, are reproduced byte for byte, as are a retune and a removal with Talkaround on |
-| Read a radio (`mrss read PORT OUT`) | **Done** (Linux; Windows builds but is untested). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
-| Write a radio (`mrss write PORT ARCHIVE`) | **Done** (Linux; Windows untested). Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
+| Read a radio (`mrss read PORT OUT`) | **Done** on Linux and Windows (COM27, 2026-12-19). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
+| Write a radio (`mrss write PORT ARCHIVE`) | **Done** on Linux and Windows. Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
 
 ## Speed: mrss against RSS
 
 Same radio, same Belkin cable, 2026-12-19.
 
-| | RSS 3.2 (Windows 98 in 86Box) | mrss (Linux) |
-|---|---|---|
-| Read the radio | 41 s | **5.6 s** (3 s of it transferring) |
-| Write the radio | 186 s: 41 s "Verifying radio", then 140 s writing. No read-back | **17.5 s**, including a full backup read before and a read-back after |
+| | RSS 3.2 (Windows 98 in 86Box) | mrss, Linux | mrss, Windows (native COM port) |
+|---|---|---|---|
+| Read the radio | 41 s | **5.6 s** (3 s of it transferring) | **5.5 s** |
+| Write the radio | 186 s: 41 s "Verifying radio", then 140 s writing. No read-back | **17.6 s**, including a full backup read before and a read-back after | **15.4 s**, the same steps |
 
 RSS was timed from its serial traffic, captured with strace on 86Box: its
 first frame to its last, not counting time in menus. mrss was timed with
