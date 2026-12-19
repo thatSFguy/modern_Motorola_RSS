@@ -54,6 +54,21 @@
   .changes { padding: 10px 16px; font-size: 13px; }
   .changes ul { margin: 4px 0 0; padding-left: 18px; }
   .warn { color: var(--changed); }
+  .radiobar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  .radiobar .k { color: var(--muted); }
+  select { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 3px 4px; }
+  #jobBox { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  #jobBox[hidden] { display: none; }
+  #jobBox .panel { width: min(560px, 92vw); padding: 16px 18px; }
+  #jobBox h2 { font-size: 16px; margin: 0 0 8px; }
+  progress { width: 100%; height: 14px; }
+  #jobChanges { margin: 8px 0; padding-left: 20px; }
+  #jobMsg { margin: 10px 0; }
+  #jobMsg.err { color: var(--bad); } #jobMsg.ok { color: var(--good); }
+  .rw { padding: 10px 16px; }
+  .rw .row { margin: 4px 0; }
+  input.num { width: 5em; }
 </style>
 </head>
 <body>
@@ -68,8 +83,17 @@
   <button type="button" id="save" class="primary" disabled>Save</button>
   <button type="button" id="download" disabled>Download</button>
 </header>
+<div class="radiobar">
+  <span class="k">Radio</span>
+  <label for="port" class="k">Port</label>
+  <select id="port" title="The port the programming cable is on"></select>
+  <button type="button" id="ports" title="Look for ports again">&#x21bb;</button>
+  <button type="button" id="readRadio">Read radio</button>
+  <button type="button" id="writeRadio" disabled>Write to radio…</button>
+  <span class="k" id="radioNote">Reads are saved as MR… and backups as MB…, beside the open file.</span>
+</div>
 <div class="msg" id="msg"></div>
-<div id="empty" class="panel" style="margin:16px">Open an RSS archive (a 700-byte file such as MM-RADIO) to see its modes.<br>
+<div id="empty" class="panel" style="margin:16px">Read the radio, or open an RSS archive (a 700-byte file such as MM-RADIO), to see its modes.<br>
   The file you open is never changed: Save writes a new file beside it.</div>
 <main id="main" hidden>
   <div class="panel">
@@ -119,9 +143,36 @@
         </div>
       </form>
     </div>
+    <div class="panel rw" style="margin-top:16px">
+      <strong>Radio wide</strong>
+      <form id="rwForm" autocomplete="off" class="row">
+        <label for="tot" class="k" style="width:10em;color:var(--muted)">Time-out timer (s)</label>
+        <input type="text" class="num" id="tot" inputmode="numeric">
+        <button type="submit">Apply</button>
+        <span class="note">15–255 s. Other radio-wide settings: in RSS for now.</span>
+      </form>
+    </div>
     <div class="panel changes" id="changes" style="margin-top:16px" hidden></div>
   </div>
 </main>
+<div id="jobBox" hidden role="dialog" aria-modal="true" aria-labelledby="jobTitle">
+  <div class="panel">
+    <h2 id="jobTitle"></h2>
+    <div id="jobStep" class="note"></div>
+    <progress id="jobBar" max="1" value="0"></progress>
+    <div id="jobConfirm" hidden>
+      <p>The radio's current settings are saved as <code id="jobBackup"></code>. Writing will change:</p>
+      <ul id="jobChanges"></ul>
+      <p class="note">Do not unplug the cable or turn the radio off while it writes (about 20 s).</p>
+    </div>
+    <div id="jobMsg"></div>
+    <div class="actions">
+      <button type="button" id="jobCancel" hidden>Cancel</button>
+      <button type="button" id="jobWrite" class="primary" hidden>Write to radio</button>
+      <button type="button" id="jobClose" hidden>Close</button>
+    </div>
+  </div>
+</div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -130,6 +181,8 @@ let st = null, sel = 0;
 function say(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = "msg " + (kind || ""); }
 
 async function api(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({ "X-Mrss": "1" }, opts.headers || {});
   const r = await fetch(path, opts);
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
@@ -144,7 +197,7 @@ function tone(t) { return t ? "TPL " + t.toFixed(1) : "CSQ"; }
 function render() {
   const open = st && st.open;
   $("main").hidden = !open; $("empty").hidden = open;
-  for (const id of ["revert", "save", "download"]) $(id).disabled = !open;
+  for (const id of ["revert", "save", "download", "writeRadio"]) $(id).disabled = !open;
   if (!open) return;
   $("revert").disabled = !st.changed;
   $("info").textContent = `${st.name} · serial ${st.serial} · ${st.model} · saved ${st.date}` + (st.comment ? ` · “${st.comment}”` : "");
@@ -162,6 +215,7 @@ function render() {
   const a = $("alias"); a.textContent = "";
   st.aliases.forEach((name, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}  ${name}`; a.appendChild(o); });
   fill();
+  if (document.activeElement !== $("tot")) $("tot").value = st.tot;
   renderChanges();
 }
 
@@ -205,6 +259,7 @@ function renderChanges() {
   const box = $("changes");
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
+  if (st.tot !== st.wasTot) lines.push(`Time-out timer: ${st.wasTot} s → ${st.tot} s`);
   st.modes.forEach(m => {
     const o = m.was; if (!o) return;
     const d = [];
@@ -274,6 +329,83 @@ $("download").onclick = () => {
 };
 window.addEventListener("beforeunload", e => { if (st && st.changed) e.preventDefault(); });
 
+$("rwForm").onsubmit = async e => {
+  e.preventDefault();
+  const tot = Number($("tot").value);
+  if (!Number.isInteger(tot) || tot < 15 || tot > 255) { say("The time-out timer is 15–255 seconds.", "err"); return; }
+  try { await load(await post("/api/radiowide", { tot })); say(`Time-out timer set to ${tot} s. Save, or Write to radio.`, "ok"); }
+  catch (err) { say(err.message, "err"); }
+};
+
+// ---- Radio: read and write over the programming cable ----
+async function listPorts() {
+  try {
+    const r = await api("/api/ports");
+    const sel = $("port"), keep = sel.value || localStorage.getItem("mrss.port") || "";
+    sel.textContent = "";
+    if (!r.ports.length) {
+      const o = document.createElement("option"); o.value = ""; o.textContent = "no serial ports found"; sel.appendChild(o);
+    }
+    for (const p of r.ports) {
+      const o = document.createElement("option"); o.value = p.name;
+      o.textContent = p.label ? `${p.name} (${p.label})` : p.name; sel.appendChild(o);
+    }
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (err) { say(err.message, "err"); }
+}
+$("ports").onclick = listPorts;
+$("port").onchange = () => localStorage.setItem("mrss.port", $("port").value);
+
+let polling = null;
+function showJob(j) {
+  const box = $("jobBox");
+  box.hidden = false;
+  $("jobTitle").textContent = j.kind === "write" ? "Write to radio" : "Read radio";
+  const busy = j.state === "running";
+  $("jobStep").textContent = busy ? (j.step || "") + (j.total ? ` (${j.done}/${j.total} bytes)` : "") : "";
+  $("jobBar").hidden = !busy;
+  $("jobBar").max = j.total || 1; $("jobBar").value = j.done || 0;
+  const confirming = j.state === "confirm";
+  $("jobConfirm").hidden = !confirming;
+  if (confirming) {
+    $("jobBackup").textContent = j.backup || "";
+    const ul = $("jobChanges"); ul.textContent = "";
+    for (const c of j.changes || []) { const li = document.createElement("li"); li.textContent = c.replaceAll("->", "→"); ul.appendChild(li); }
+  }
+  $("jobWrite").hidden = $("jobCancel").hidden = !confirming;
+  $("jobClose").hidden = busy || confirming;
+  const m = $("jobMsg");
+  m.textContent = j.message || "";
+  m.className = j.state === "error" ? "err" : j.state === "done" ? "ok" : "";
+  if (confirming) $("jobWrite").focus();
+}
+async function poll() {
+  try {
+    const j = await api("/api/job");
+    showJob(j);
+    if (j.state === "running" || j.state === "confirm") { polling = setTimeout(poll, j.state === "running" ? 150 : 500); return; }
+    polling = null;
+    await load(await api("/api/archive"), j.kind === "read");
+    if (j.state === "done") say(j.message, "ok");
+  } catch (err) { say(err.message, "err"); polling = null; }
+}
+async function startJob(path) {
+  const port = $("port").value;
+  if (!port) { say("Choose the port the programming cable is on.", "err"); return; }
+  localStorage.setItem("mrss.port", port);
+  try { await post(path, { port }); } catch (err) { say(err.message, "err"); return; }
+  say("");
+  if (!polling) poll();
+}
+$("readRadio").onclick = () => startJob("/api/radio/read");
+$("writeRadio").onclick = () => startJob("/api/radio/write");
+$("jobWrite").onclick = async () => { $("jobWrite").disabled = true; try { await post("/api/job/confirm", { write: true }); } finally { $("jobWrite").disabled = false; } };
+$("jobCancel").onclick = () => post("/api/job/confirm", { write: false });
+$("jobClose").onclick = () => { $("jobBox").hidden = true; };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("jobClose").hidden) $("jobBox").hidden = true; });
+
+listPorts();
+api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});
 api("/api/archive").then(load).catch(err => say(err.message, "err"));
 </script>
 </body>

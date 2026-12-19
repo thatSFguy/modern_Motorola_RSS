@@ -17,6 +17,7 @@ import (
 
 	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
 	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
 )
 
 //go:embed ui.html
@@ -29,16 +30,20 @@ type session struct {
 	name string
 	orig []byte
 	a    *archive.Archive
-	dir  string // where Save writes, beside the opened file
+	dir  string     // where Save writes, beside the opened file
+	job  *job       // the radio read or write running, or the last one
+	sim  *radio.Sim // with -sim: a simulated radio on port "simulator"
 }
 
 func ui(args []string) error {
 	fs := flag.NewFlagSet("ui", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:8225", "listen address (keep it on localhost)")
+	sim := fs.Bool("sim", false, "offer a simulated radio, loaded with ARCHIVE's codeplug, to try reading and writing")
+	dir := fs.String("dir", ".", "where reads and backups are saved when no archive is given")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	s := &session{dir: "."}
+	s := &session{dir: *dir}
 	if fs.NArg() > 0 {
 		b, err := os.ReadFile(fs.Arg(0))
 		if err != nil {
@@ -48,6 +53,12 @@ func ui(args []string) error {
 			return err
 		}
 		s.dir = filepath.Dir(fs.Arg(0))
+	}
+	if *sim {
+		if s.a == nil {
+			return errors.New("-sim needs an ARCHIVE to load the simulated radio with")
+		}
+		s.sim = radio.NewSim(s.a.Codeplug)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +71,12 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/revert", s.revert)
 	mux.HandleFunc("POST /api/save", s.save)
 	mux.HandleFunc("GET /api/download", s.download)
+	mux.HandleFunc("POST /api/radiowide", s.radioWide)
+	mux.HandleFunc("GET /api/ports", s.ports)
+	mux.HandleFunc("GET /api/job", s.getJob)
+	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
+	mux.HandleFunc("POST /api/radio/write", s.writeRadioUI)
+	mux.HandleFunc("POST /api/job/confirm", s.confirmJob)
 	ln, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
@@ -78,6 +95,13 @@ func localOnly(h http.Handler) http.Handler {
 		}
 		if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
 			http.Error(w, "mrss ui answers on localhost only", http.StatusForbidden)
+			return
+		}
+		// Every change goes through the page's own fetch, which adds this
+		// header. Another site cannot add it without a CORS preflight,
+		// which is never answered, so it cannot make this write a radio.
+		if r.Method != http.MethodGet && r.Header.Get("X-Mrss") != "1" {
+			http.Error(w, "missing X-Mrss header", http.StatusForbidden)
 			return
 		}
 		h.ServeHTTP(w, r)
@@ -132,6 +156,8 @@ type stateJSON struct {
 	Aliases []string   `json:"aliases,omitempty"`
 	Modes   []modeJSON `json:"modes,omitempty"`
 	Changed bool       `json:"changed"`
+	TOT     int        `json:"tot"`
+	WasTOT  int        `json:"wasTot"` // as opened
 }
 
 // state describes the session; the caller holds s.mu.
@@ -145,7 +171,7 @@ func (s *session) state() stateJSON {
 	om := oc.Modes()
 	in := s.a.Info()
 	st := stateJSON{Open: true, Name: s.name, Dir: s.dir, Serial: s.a.Serial(), Model: in.Model,
-		Date: in.Date, Comment: in.Comment, Aliases: c.Aliases(), Changed: s.a.Codeplug != o.Codeplug}
+		Date: in.Date, Comment: in.Comment, Aliases: c.Aliases(), Changed: s.a.Codeplug != o.Codeplug, TOT: c.TOT(), WasTOT: oc.TOT()}
 	for i, m := range c.Modes() {
 		rx, tx, ok := m.Tones()
 		was := om[i]

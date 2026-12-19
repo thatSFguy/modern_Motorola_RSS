@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
 	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
 	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
 )
@@ -31,60 +32,30 @@ func writeRadio(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := vhf(want); err != nil {
-		return err
-	}
-	if _, err := codeplug.Parse(want.Codeplug[:]); err != nil {
-		return fmt.Errorf("%s: %w: not writing it", src, err)
-	}
 	dir := *backupDir
 	if dir == "" {
 		dir = filepath.Dir(src)
 	}
-
 	p, err := radio.OpenPort(port)
 	if err != nil {
 		return err
 	}
 	defer p.Close()
 
-	// 1. Read the radio and keep that read.
 	fmt.Fprintln(os.Stderr, "reading the radio first, for a backup")
-	before, err := radio.ReadCodeplug(p, progress("reading"))
+	plan, err := prepareWrite(p, want, dir, progress("reading"))
+	if plan != nil && plan.backup != "" {
+		fmt.Printf("backup of the radio as it was: %s\n", plan.backup)
+	}
 	if err != nil {
 		return err
 	}
-	ba, err := newArchive(&before.Codeplug, want.Info().Model)
-	if err != nil {
-		return err
-	}
-	backup := filepath.Join(dir, "MB"+time.Now().Format("150405"))
-	f, err := os.OpenFile(backup, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return fmt.Errorf("saving the backup: %w", err)
-	}
-	_, err = f.Write(ba.Encode(newKey()))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return fmt.Errorf("saving the backup: %w", err)
-	}
-	fmt.Printf("backup of the radio as it was: %s\n", backup)
-
-	// 2. Same radio, as RSS's "Verifying radio" checks.
-	if err := radio.SameRadio(&before.Codeplug, &want.Codeplug); err != nil {
-		return err
-	}
-
-	// 3. What changes.
-	changes := describe(&before.Codeplug, &want.Codeplug)
-	if len(changes) == 0 {
+	if len(plan.changes) == 0 {
 		fmt.Println("the radio already matches the archive: nothing to write")
 		return nil
 	}
 	fmt.Printf("writing %s to radio %s will change:\n", src, want.Serial())
-	for _, c := range changes {
+	for _, c := range plan.changes {
 		fmt.Println("  " + c)
 	}
 	if !*yes {
@@ -94,22 +65,90 @@ func writeRadio(args []string) error {
 			return fmt.Errorf("not written")
 		}
 	}
-
-	// 4. Write, then 5. read back.
-	if err := radio.WriteCodeplug(p, &want.Codeplug, progress("writing")); err != nil {
-		return fmt.Errorf("%w\nthe radio may be part-written: write it again, or restore %s (mrss write, or RSS)", err, backup)
-	}
-	after, err := radio.ReadCodeplug(p, progress("checking"))
-	if err != nil {
-		return fmt.Errorf("written, but the read-back failed: %w; read the radio again to check", err)
-	}
-	for i := radio.WriteFrom; i < radio.CodeplugSize; i++ {
-		if after.Codeplug[i] != want.Codeplug[i] {
-			return fmt.Errorf("read-back differs at codeplug %#03x (%#02x, want %#02x): write again, or restore %s", i, after.Codeplug[i], want.Codeplug[i], backup)
-		}
+	if _, err := writeAndCheck(p, want, plan.backup, progress("writing")); err != nil {
+		return err
 	}
 	fmt.Println("written and read back: the radio matches the archive")
 	return nil
+}
+
+// writePlan is what prepareWrite found.
+type writePlan struct {
+	before  *radio.Image
+	backup  string   // the read, saved as an archive
+	changes []string // what writing will change, in words
+}
+
+// prepareWrite checks want, reads the radio and saves that read in dir,
+// refuses another radio's archive, and lists what writing would change.
+// The radio is not written.
+func prepareWrite(p radio.Port, want *archive.Archive, dir string, prog func(int, int)) (*writePlan, error) {
+	if err := vhf(want); err != nil {
+		return nil, err
+	}
+	if _, err := codeplug.Parse(want.Codeplug[:]); err != nil {
+		return nil, fmt.Errorf("the archive's codeplug: %w: not writing it", err)
+	}
+	before, err := radio.ReadCodeplug(p, prog)
+	if err != nil {
+		return nil, err
+	}
+	plan := &writePlan{before: before}
+	if plan.backup, err = saveRead(&before.Codeplug, want.Info().Model, dir, "MB"); err != nil {
+		return nil, fmt.Errorf("saving the backup: %w", err)
+	}
+	if err := radio.SameRadio(&before.Codeplug, &want.Codeplug); err != nil {
+		return plan, err
+	}
+	plan.changes = describe(&before.Codeplug, &want.Codeplug)
+	return plan, nil
+}
+
+// writeAndCheck writes want and reads the radio back to compare. The
+// caller has run prepareWrite on this radio first.
+func writeAndCheck(p radio.Port, want *archive.Archive, backup string, prog func(int, int)) (*radio.Image, error) {
+	if err := radio.WriteCodeplug(p, &want.Codeplug, prog); err != nil {
+		return nil, fmt.Errorf("%w; the radio may be part-written: write it again, or restore %s", err, backup)
+	}
+	after, err := radio.ReadCodeplug(p, prog)
+	if err != nil {
+		return nil, fmt.Errorf("written, but the read-back failed: %w; read the radio again to check", err)
+	}
+	for i := radio.WriteFrom; i < radio.CodeplugSize; i++ {
+		if after.Codeplug[i] != want.Codeplug[i] {
+			return after, fmt.Errorf("read-back differs at codeplug %#03x (%#02x, want %#02x): write again, or restore %s", i, after.Codeplug[i], want.Codeplug[i], backup)
+		}
+	}
+	return after, nil
+}
+
+// saveRead saves a codeplug read from a radio as an RSS archive named
+// prefix plus the time, e.g. MB063111, in dir. It never overwrites.
+func saveRead(cp *[radio.CodeplugSize]byte, model, dir, prefix string) (string, error) {
+	a, err := newArchive(cp, model)
+	if err != nil {
+		return "", err
+	}
+	for i := 0; ; i++ {
+		name := prefix + time.Now().Format("150405")
+		if i > 0 {
+			name = fmt.Sprintf("%s%05d", prefix[:min(len(prefix), 3)], time.Now().UnixMilli()%100000)
+		}
+		path := filepath.Join(dir, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if os.IsExist(err) && i < 3 {
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		_, err = f.Write(a.Encode(newKey()))
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		return path, err
+	}
 }
 
 func progress(what string) func(int, int) {

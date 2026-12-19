@@ -1,0 +1,320 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
+	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
+)
+
+// job is a radio read or write running in the background; the page
+// polls GET /api/job for its progress.
+type job struct {
+	mu      sync.Mutex
+	Kind    string   `json:"kind"`  // "read" or "write"
+	State   string   `json:"state"` // running, confirm, done, error, cancelled
+	Step    string   `json:"step"`
+	Done    int      `json:"done"`
+	Total   int      `json:"total"`
+	Message string   `json:"message"`
+	Changes []string `json:"changes,omitempty"`
+	Backup  string   `json:"backup,omitempty"`
+	confirm chan bool
+}
+
+func (j *job) set(f func(*job)) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	f(j)
+}
+
+func (j *job) progress(step string) func(int, int) {
+	return func(done, total int) { j.set(func(j *job) { j.Step, j.Done, j.Total = step, done, total }) }
+}
+
+func (j *job) fail(err error) { j.set(func(j *job) { j.State, j.Message = "error", err.Error() }) }
+
+// simPort lets the simulator outlive each operation's Close.
+type simPort struct{ *radio.Sim }
+
+func (simPort) Close() error { return nil }
+
+const simName = "simulator"
+
+func (s *session) openPort(name string) (radio.Port, error) {
+	if s.sim != nil && name == simName {
+		return simPort{s.sim}, nil
+	}
+	return radio.OpenPort(name)
+}
+
+func (s *session) ports(w http.ResponseWriter, r *http.Request) {
+	ps := radio.ListPorts()
+	if s.sim != nil {
+		ps = append([]radio.PortInfo{{Name: simName, Label: "a simulated radio (mrss ui -sim)"}}, ps...)
+	}
+	if ps == nil {
+		ps = []radio.PortInfo{}
+	}
+	reply(w, map[string]any{"ports": ps}, nil)
+}
+
+func (s *session) getJob(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	j := s.job
+	s.mu.Unlock()
+	if j == nil {
+		reply(w, map[string]string{"state": "none"}, nil)
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	reply(w, j, nil)
+}
+
+// startJob starts kind unless a job is running; the caller holds s.mu.
+func (s *session) startJob(kind string) (*job, error) {
+	if s.job != nil {
+		s.job.mu.Lock()
+		busy := s.job.State == "running" || s.job.State == "confirm"
+		s.job.mu.Unlock()
+		if busy {
+			return nil, errors.New("the radio is busy with another read or write")
+		}
+	}
+	s.job = &job{Kind: kind, State: "running", Step: "opening the port", confirm: make(chan bool, 1)}
+	return s.job, nil
+}
+
+func portArg(r *http.Request) (string, error) {
+	var req struct {
+		Port string `json:"port"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil {
+		return "", err
+	}
+	if req.Port == "" {
+		return "", errors.New("choose the port the programming cable is on")
+	}
+	return req.Port, nil
+}
+
+// readRadioUI reads the radio, saves the read as MR+time beside the
+// session's files, and opens it.
+func (s *session) readRadioUI(w http.ResponseWriter, r *http.Request) {
+	port, err := portArg(r)
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	if s.a != nil && s.changed() {
+		s.mu.Unlock()
+		reply(w, nil, errors.New("save or undo your changes first: a read replaces what is open"))
+		return
+	}
+	model := ""
+	if s.a != nil {
+		model = s.a.Info().Model
+	}
+	j, err := s.startJob("read")
+	dir := s.dir
+	s.mu.Unlock()
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	go func() {
+		p, err := s.openPort(port)
+		if err != nil {
+			j.fail(err)
+			return
+		}
+		defer p.Close()
+		img, err := radio.ReadCodeplug(p, j.progress("reading"))
+		if err != nil {
+			j.fail(err)
+			return
+		}
+		m := ""
+		if _, err := newArchive(&img.Codeplug, ""); err != nil {
+			m = model // the model is not one mrss knows: use the open archive's
+		}
+		path, err := saveRead(&img.Codeplug, m, dir, "MR")
+		if err != nil {
+			j.fail(fmt.Errorf("read OK, but saving it: %w", err))
+			return
+		}
+		b, err := os.ReadFile(path)
+		if err == nil {
+			s.mu.Lock()
+			err = s.open(filepath.Base(path), b)
+			s.mu.Unlock()
+		}
+		if err != nil {
+			j.fail(fmt.Errorf("read and saved as %s, but opening it: %w", path, err))
+			return
+		}
+		j.set(func(j *job) {
+			j.State, j.Backup = "done", path
+			j.Message = fmt.Sprintf("Read radio %s and saved it as %s.", string(img.Codeplug[:10]), path)
+		})
+	}()
+	reply(w, map[string]string{"state": "running"}, nil)
+}
+
+// writeRadioUI writes what is open to the radio: read and save the radio
+// first, refuse another radio's archive, list the changes and wait for
+// the page to confirm, write, read back, and save the read-back.
+func (s *session) writeRadioUI(w http.ResponseWriter, r *http.Request) {
+	port, err := portArg(r)
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	if s.a == nil {
+		s.mu.Unlock()
+		reply(w, nil, errors.New("open an archive or read the radio first"))
+		return
+	}
+	want := *s.a // what the page shows now; later edits do not change it
+	dir := s.dir
+	j, err := s.startJob("write")
+	s.mu.Unlock()
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	go func() {
+		p, err := s.openPort(port)
+		if err != nil {
+			j.fail(err)
+			return
+		}
+		defer p.Close()
+		j.set(func(j *job) { j.Step = "reading the radio for a backup" })
+		plan, err := prepareWrite(p, &want, dir, j.progress("reading the radio for a backup"))
+		if plan != nil {
+			j.set(func(j *job) { j.Backup = plan.backup })
+		}
+		if err != nil {
+			j.fail(err)
+			return
+		}
+		if len(plan.changes) == 0 {
+			j.set(func(j *job) {
+				j.State = "done"
+				j.Message = "The radio already matches: nothing written. Its read is saved as " + plan.backup + "."
+			})
+			return
+		}
+		j.set(func(j *job) { j.State, j.Changes, j.Step = "confirm", plan.changes, "waiting for you" })
+		select {
+		case ok := <-j.confirm:
+			if !ok {
+				j.set(func(j *job) { j.State, j.Message = "cancelled", "Not written. The radio is unchanged." })
+				return
+			}
+		case <-time.After(10 * time.Minute):
+			j.set(func(j *job) { j.State, j.Message = "cancelled", "No answer in 10 minutes: not written." })
+			return
+		}
+		j.set(func(j *job) { j.State, j.Step = "running", "writing" })
+		after, err := writeAndCheck(p, &want, plan.backup, j.progress("writing, then reading back"))
+		if err != nil {
+			j.fail(err)
+			return
+		}
+		path, err := saveRead(&after.Codeplug, want.Info().Model, dir, "MW")
+		msg := fmt.Sprintf("Written and read back: the radio matches. Backup of the radio before: %s.", plan.backup)
+		if err == nil {
+			// What is open is now what is in the radio.
+			if b, rerr := os.ReadFile(path); rerr == nil {
+				s.mu.Lock()
+				if s.a != nil && s.a.Codeplug == want.Codeplug {
+					s.open(filepath.Base(path), b)
+				}
+				s.mu.Unlock()
+			}
+			msg += " The radio as written: " + path + "."
+		}
+		j.set(func(j *job) { j.State, j.Message = "done", msg })
+	}()
+	reply(w, map[string]string{"state": "running"}, nil)
+}
+
+func (s *session) confirmJob(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Write bool `json:"write"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 256)).Decode(&req); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	j := s.job
+	s.mu.Unlock()
+	if j == nil {
+		reply(w, nil, errors.New("no write is waiting"))
+		return
+	}
+	j.mu.Lock()
+	waiting := j.State == "confirm"
+	j.mu.Unlock()
+	if !waiting {
+		reply(w, nil, errors.New("no write is waiting"))
+		return
+	}
+	select {
+	case j.confirm <- req.Write:
+	default:
+	}
+	reply(w, map[string]bool{"ok": true}, nil)
+}
+
+// radioWide edits the radio-wide settings mrss knows.
+func (s *session) radioWide(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		TOT int `json:"tot"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.a == nil {
+		reply(w, nil, errors.New("no archive open"))
+		return
+	}
+	work := *s.a
+	c, err := codeplug.Parse(work.Codeplug[:])
+	if err == nil && req.TOT != c.TOT() {
+		err = c.SetTOT(req.TOT)
+	}
+	if err == nil {
+		_, err = codeplug.Parse(work.Codeplug[:])
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.a = &work
+	reply(w, s.state(), nil)
+}
+
+// changed reports unsaved edits; the caller holds s.mu.
+func (s *session) changed() bool {
+	o, err := archive.Decode(s.orig)
+	return err != nil || o.Codeplug != s.a.Codeplug
+}

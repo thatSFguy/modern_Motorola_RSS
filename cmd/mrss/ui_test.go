@@ -2,15 +2,18 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
 	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
 )
 
 // testArchive builds a one-mode archive: alias TEST on 151.94 MHz.
@@ -54,6 +57,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) (int, map[strin
 	t.Helper()
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Host = "127.0.0.1:8225"
+	r.Header.Set("X-Mrss", "1")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	var v map[string]any
@@ -122,5 +126,129 @@ func TestUI(t *testing.T) {
 	h.ServeHTTP(w, r)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("non-local Host answered: %d", w.Code)
+	}
+}
+
+func waitJob(t *testing.T, h http.Handler, want ...string) map[string]any {
+	t.Helper()
+	for i := 0; i < 500; i++ {
+		_, v := do(t, h, "GET", "/api/job", "")
+		for _, w := range want {
+			if v["state"] == w {
+				return v
+			}
+		}
+		if v["state"] == "error" {
+			t.Fatalf("job failed: %v", v["message"])
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("job never reached %v", want)
+	return nil
+}
+
+func uiMux(s *session) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/radiowide", s.radioWide)
+	mux.HandleFunc("GET /api/job", s.getJob)
+	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
+	mux.HandleFunc("POST /api/radio/write", s.writeRadioUI)
+	mux.HandleFunc("POST /api/job/confirm", s.confirmJob)
+	mux.HandleFunc("GET /api/ports", s.ports)
+	return localOnly(mux)
+}
+
+func TestUIRadio(t *testing.T) {
+	dir := t.TempDir()
+	orig := testArchive(t)
+	s := &session{dir: dir}
+	if err := s.open("MTEST", orig); err != nil {
+		t.Fatal(err)
+	}
+	s.sim = radio.NewSim(s.a.Codeplug)
+	h := uiMux(s)
+
+	if _, v := do(t, h, "GET", "/api/ports", ""); !strings.Contains(fmt.Sprint(v["ports"]), simName) {
+		t.Errorf("ports: %v", v)
+	}
+	if code, v := do(t, h, "POST", "/api/radiowide", `{"tot":20}`); code != 200 || v["tot"] != 20.0 {
+		t.Fatalf("radiowide: %d %v", code, v)
+	}
+	// A read now would throw away the edit.
+	if code, _ := do(t, h, "POST", "/api/radio/read", `{"port":"simulator"}`); code != 400 {
+		t.Error("read allowed over unsaved changes")
+	}
+
+	// Write: backup read, then the changes, then nothing until confirmed.
+	if code, v := do(t, h, "POST", "/api/radio/write", `{"port":"simulator"}`); code != 200 {
+		t.Fatalf("write: %d %v", code, v)
+	}
+	v := waitJob(t, h, "confirm")
+	if !strings.Contains(fmt.Sprint(v["changes"]), "time-out timer 0 s -> 20 s") {
+		t.Errorf("changes: %v", v["changes"])
+	}
+	if code, _ := do(t, h, "POST", "/api/radio/write", `{"port":"simulator"}`); code != 400 {
+		t.Error("second write started while one waits")
+	}
+	if _, err := os.Stat(v["backup"].(string)); err != nil {
+		t.Errorf("backup: %v", err)
+	}
+	do(t, h, "POST", "/api/job/confirm", `{"write":true}`)
+	v = waitJob(t, h, "done")
+	img, err := radio.ReadCodeplug(simPort{s.sim}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Codeplug[0x43] != 20 {
+		t.Errorf("radio TOT %d after write", img.Codeplug[0x43])
+	}
+	if s.changed() || !strings.HasPrefix(s.name, "MW") {
+		t.Errorf("after write: open %s, changed %v", s.name, s.changed())
+	}
+
+	// Read: saves MR..., opens it.
+	do(t, h, "POST", "/api/radio/read", `{"port":"simulator"}`)
+	waitJob(t, h, "done")
+	if !strings.HasPrefix(s.name, "MR") || s.a.Codeplug[0x43] != 20 {
+		t.Errorf("after read: %s tot %d", s.name, s.a.Codeplug[0x43])
+	}
+
+	// Cancel leaves the radio alone.
+	do(t, h, "POST", "/api/radiowide", `{"tot":30}`)
+	do(t, h, "POST", "/api/radio/write", `{"port":"simulator"}`)
+	waitJob(t, h, "confirm")
+	do(t, h, "POST", "/api/job/confirm", `{"write":false}`)
+	waitJob(t, h, "cancelled")
+	img, _ = radio.ReadCodeplug(simPort{s.sim}, nil)
+	if img.Codeplug[0x43] != 20 {
+		t.Error("cancelled write changed the radio")
+	}
+
+	// Another radio's archive is refused before anything is written.
+	other := s.a.Codeplug
+	other[0] ^= 1
+	s.sim = radio.NewSim(other)
+	do(t, h, "POST", "/api/radio/write", `{"port":"simulator"}`)
+	for i := 0; ; i++ {
+		_, v = do(t, h, "GET", "/api/job", "")
+		if v["state"] == "error" {
+			break
+		}
+		if v["state"] == "confirm" || i > 300 {
+			t.Fatalf("write to another radio got to %v", v["state"])
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !strings.Contains(v["message"].(string), "from radio") {
+		t.Errorf("refusal: %v", v["message"])
+	}
+
+	// No header, no write: another web page cannot start one.
+	r := httptest.NewRequest("POST", "/api/radio/write", strings.NewReader(`{"port":"simulator"}`))
+	r.Host = "127.0.0.1:8225"
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("write without X-Mrss: %d", w.Code)
 	}
 }

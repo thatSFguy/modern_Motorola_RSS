@@ -99,3 +99,38 @@ func (p *winPort) Close() error {
 	procPurgeComm.Call(uintptr(p.h), purgeAll)
 	return syscall.CloseHandle(p.h)
 }
+
+// PortInfo names a serial port and, when the system says, what it is.
+type PortInfo struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+}
+
+var procRegEnumValue = syscall.NewLazyDLL("advapi32.dll").NewProc("RegEnumValueW")
+
+// ListPorts lists COM ports from HKLM\HARDWARE\DEVICEMAP\SERIALCOMM,
+// where Windows records the ports present now. It does not open them:
+// opening a port can reset devices such as ESP32 boards.
+func ListPorts() []PortInfo {
+	var h syscall.Handle
+	key, _ := syscall.UTF16PtrFromString(`HARDWARE\DEVICEMAP\SERIALCOMM`)
+	if syscall.RegOpenKeyEx(syscall.HKEY_LOCAL_MACHINE, key, 0, syscall.KEY_READ, &h) != nil {
+		return nil
+	}
+	defer syscall.RegCloseKey(h)
+	var out []PortInfo
+	for i := 0; ; i++ {
+		name := make([]uint16, 256)
+		data := make([]uint16, 64)
+		nameLen, dataLen := uint32(len(name)), uint32(2*len(data))
+		var typ uint32
+		r, _, _ := procRegEnumValue.Call(uintptr(h), uintptr(i), uintptr(unsafe.Pointer(&name[0])), uintptr(unsafe.Pointer(&nameLen)),
+			0, uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&data[0])), uintptr(unsafe.Pointer(&dataLen)))
+		if r != 0 {
+			break // ERROR_NO_MORE_ITEMS, or anything else
+		}
+		// The value name is the driver's device, e.g. \Device\ProlificSerial0.
+		out = append(out, PortInfo{syscall.UTF16ToString(data), syscall.UTF16ToString(name[:nameLen])})
+	}
+	return out
+}

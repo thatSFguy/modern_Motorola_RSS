@@ -18,7 +18,7 @@ RSS's own archive files, so the two stay interchangeable.
 | Codeplug: modes, RX/TX frequencies, aliases, block checks (M43 VHF) | **Done**: `codeplug/`. Every bench mode decodes to its known frequency; see docs/CODEPLUG.md |
 | Channel spacing per mode (12.5 vs 25 kHz) | **Done** (`mrss narrow`/`wide`); RSS 3.2 opens the edited archive and shows the change |
 | Retune modes, rename and pick aliases (`mrss set`, `mrss alias`) | **Done**. The encoder reproduces every bench record byte for byte, and RSS 3.2 shows archives retuned by mrss with the frequencies set |
-| Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for alias, spacing and RX/TX frequency. Saves a new file and never overwrites |
+| Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for alias, spacing, RX/TX frequency, time-out timer, and reading and writing the radio (port picker; backup read, same-radio check, list of changes to confirm, read-back). Saves new files and never overwrites. `mrss ui -sim ARCHIVE` adds a simulated radio to try it without one |
 | Squelch | TPL tones are shown, inferred from two modes RSS labelled. DPL is not decoded. Neither can be edited yet |
 | Time-out timer (`mrss tot`), the radio-wide check byte | **Done**: matches what RSS 3.2 writes byte for byte |
 | Power, buttons, the 0x5A block | Not decoded |
@@ -34,6 +34,7 @@ RSS's own archive files, so the two stay interchangeable.
     ./mrss set MM-RADIO MRETUNE 6 151.82       # RX and TX; add a second MHz for split
     ./mrss alias MM-RADIO MRENAME 6 MURS1A
     ./mrss ui MM-RADIO                         # then open http://127.0.0.1:8225/
+    ./mrss ui -sim MM-RADIO                    # the same, with a simulated radio to read and write
 
 Name the files you save M plus up to 7 letters or digits, because RSS's
 Read Archive dialog lists only those.

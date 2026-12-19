@@ -21,9 +21,13 @@ to Python in a few hundred lines.
 ## UI
 
 Model the screens on RSS's; see RSS-UI.md for what each holds.
-`mrss ui` has the Mode screen (alias, spacing, RX/TX with Copy). Next:
-squelch once it is decoded, then Radio Wide (F2) once the option bytes
-are found.
+`mrss ui` has the Mode screen (alias, spacing, RX/TX with Copy), the
+time-out timer, and Read/Write radio. Decided 2026-12-19: stay with the
+browser UI (stdlib only); a native window via the OS web view could be
+added later behind a build tag, reusing the same page. Next: the rest of
+Radio Wide (F2) as its bytes are found (diff RSS archives, as for the
+timer), squelch once decoded, open the browser on start, and run
+read/write on Windows against a real COM port.
 
 ## Radio
 

@@ -2,6 +2,9 @@ package radio
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -60,3 +63,30 @@ func (p *unixPort) Read(b []byte) (int, error) {
 }
 
 func (p *unixPort) Close() error { return syscall.Close(p.fd) }
+
+// PortInfo names a serial port and, when the system says, what it is.
+type PortInfo struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+}
+
+// ListPorts lists USB serial ports. It does not open them: opening a
+// port can reset devices such as ESP32 boards.
+func ListPorts() []PortInfo {
+	var out []PortInfo
+	for _, pat := range []string{"/dev/ttyUSB*", "/dev/ttyACM*"} {
+		names, _ := filepath.Glob(pat)
+		for _, n := range names {
+			base := filepath.Base(n)
+			label := ""
+			for _, rel := range []string{"device/../product", "device/../../product"} {
+				if b, err := os.ReadFile(filepath.Join("/sys/class/tty", base, rel)); err == nil {
+					label = strings.TrimSpace(string(b))
+					break
+				}
+			}
+			out = append(out, PortInfo{n, label})
+		}
+	}
+	return out
+}
