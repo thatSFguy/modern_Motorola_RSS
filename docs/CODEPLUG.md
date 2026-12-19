@@ -31,7 +31,7 @@ archive's key and header checksum.
 | 7–10 | Squelch codes (0 = carrier squelch) | Inferred: non-zero only on repeater modes |
 | 11 | 0x80/0x81/0x83 | Not decoded |
 | 12 | 0x40 seen on one split mode, 0x80 on narrow modes of one radio (perhaps X-Pand) | Not decoded |
-| 13 | **0x08 = 12.5 kHz channel spacing** | Inferred, see below |
+| 13 | **0x08 = 12.5 kHz channel spacing** | Confirmed in RSS, see below |
 | 14 | 0 | |
 
 ### Synthesizer word
@@ -55,8 +55,8 @@ DLL. They are the only choice that decodes every bench mode exactly.
 ### Channel spacing
 
 RSS's mode report has a per-mode SPACING column (20/25/30 kHz or 12.5 kHz).
-Byte 13 bit 0x08 is set on exactly the modes the bench notes call narrow:
-modes 11, 12 and 13 in a bench radio, and those modes in earlier saves
-of 869XXX0001. It is clear on every other mode. **Not yet confirmed in
-RSS**: open an archive edited with `mrss narrow` in RSS and check the mode
-screens before writing a radio with it.
+Byte 13 bit 0x08 is that setting. **Confirmed in RSS 3.2 on 2026-12-18.**
+`mrss narrow` set the bit on modes 11, 12 and 13 of a bench archive, and
+RSS opened the result ("Archive Successful"). Its Mode screen shows 12.5kHz
+on exactly those three modes and 20/25/30kHz on the other ten, and every
+frequency and alias matches `mrss show`.
