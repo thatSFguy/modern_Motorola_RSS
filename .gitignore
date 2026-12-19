@@ -1,0 +1,11 @@
+# Motorola's software and VM images are not ours to publish: keep them out.
+*.vhd
+*.img
+*.tgz
+*.EXE
+*.DLL
+*.HLP
+MRSS/
+# Radio archives contain serial numbers: keep them out unless chosen on purpose.
+/archives/
+/mrss
