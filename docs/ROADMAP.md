@@ -1,5 +1,10 @@
 # Roadmap
 
+Decided 2026-12-18: finish this as its own tool (Go, `mrss`). A CHIRP
+driver is the alternative if there is demand: CHIRP's grid covers the Mode
+screen, and its Settings tab covers Radio Wide. The decoding here would port
+to Python in a few hundred lines.
+
 ## Codeplug
 
 1. Encode frequencies (the inverse of Synth: pick the step and reference
