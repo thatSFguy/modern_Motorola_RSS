@@ -17,10 +17,16 @@ func openBrowser(url string) error {
 	case "darwin":
 		cmds = [][]string{{"open", url}}
 	default:
-		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" && !wsl() {
+		if wsl() {
+			// The Windows browser reaches WSL's 127.0.0.1. wslview is not
+			// always installed; powershell.exe always is.
+			cmds = [][]string{{"wslview", url}, {"powershell.exe", "-NoProfile", "-Command", "Start-Process '" + url + "'"}}
+			break
+		}
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 			return errors.New("no display")
 		}
-		cmds = [][]string{{"xdg-open", url}, {"wslview", url}}
+		cmds = [][]string{{"xdg-open", url}}
 	}
 	err := errors.New("no browser opener found")
 	for _, c := range cmds {
