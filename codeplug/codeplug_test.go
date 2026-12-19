@@ -252,7 +252,60 @@ func TestSetTOT(t *testing.T) {
 	if _, err := Parse(img); err != nil {
 		t.Error(err)
 	}
-	if c.SetTOT(5) == nil {
-		t.Error("5 s accepted")
+	if c.SetTOT(256) == nil {
+		t.Error("256 s accepted")
+	}
+}
+
+func TestRadioWideRules(t *testing.T) {
+	img := benchImage(t)
+	// The bench radio's settings: A Hi/Low, B LCD, C Local, scan Null.
+	copy(img[0x3e:], []byte{0x00, 0x12, 0x08, 0x0a, 0x09, 0x3c})
+	img[0x46] = 0x08
+	img[headerCheck] = 0
+	img[headerCheck] = -sum(img[headerStart:firstBlock])
+	c, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := c.RadioWide()
+	if w.ButtonA != "Hi/Low Power" || w.ButtonB != "LCD BackLight" || w.ButtonC != "Local/Distance" ||
+		w.ScanButton != "Null/Opt Board Button" || w.AndStd || w.Green || w.Channels != 24 || w.TOT != 60 || w.BoardType != "None" {
+		t.Fatalf("decoded %+v", w)
+	}
+	bad := map[string]func(*RadioWide){
+		"duplicate":   func(w *RadioWide) { w.ButtonC = "LCD BackLight" },
+		"talkaround":  func(w *RadioWide) { w.ButtonC = "Talkaround" },
+		"start high":  func(w *RadioWide) { w.ButtonA = "Volume Set"; w.StartHigh = true },
+		"csq":         func(w *RadioWide) { w.TalkaroundCSQ = true },
+		"tot":         func(w *RadioWide) { w.TOT = 300 },
+		"channels":    func(w *RadioWide) { w.Channels = 22 },
+		"scan":        func(w *RadioWide) { w.ScanButton = "Scan" },
+		"button name": func(w *RadioWide) { w.ButtonB = "Light" },
+	}
+	for name, f := range bad {
+		x := w
+		f(&x)
+		before := string(img)
+		if c.SetRadioWide(x) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+		if string(img) != before {
+			t.Errorf("%s: refused but changed the image", name)
+		}
+	}
+	// Two Null buttons are fine; MOOIS 2.0 brings Full Serial with it.
+	w.ButtonB, w.ButtonC, w.MOOIS2, w.Green = Buttons[0], Buttons[0], true, true
+	if err := c.SetRadioWide(w); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.RadioWide(); got.BoardType != "Full Serial Interface" || !got.Green || got.ButtonC != Buttons[0] {
+		t.Errorf("after set: %+v", got)
+	}
+	if img[0x5a] != 0x53 {
+		t.Errorf("0x5a = %#x, RSS writes 0x53", img[0x5a])
+	}
+	if _, err := Parse(img); err != nil {
+		t.Error(err)
 	}
 }

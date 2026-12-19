@@ -22,7 +22,10 @@ const usage = `usage:
   mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
   mrss write [-y] [-backup DIR] PORT ARCHIVE   program a radio: reads and saves it first,
                                      refuses another radio's archive, reads back after
-  mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (15-255 s)
+  mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
+  mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
+                                     (keys as in show: a b c scan unmute startup tot rekey
+                                     csq handset color channels powerup protocol board)
   mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
   mrss ui [-addr 127.0.0.1:8225] [ARCHIVE]   edit in a browser, modelled on RSS's Mode screen
   mrss dump ARCHIVE              the plain codeplug as hex
@@ -50,6 +53,8 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "radiowide":
+		err = radioWide(args)
 	case "tot":
 		err = setTOT(args)
 	case "write":
@@ -169,7 +174,11 @@ func show(args []string) error {
 	}
 	in := a.Info()
 	fmt.Printf("%s  serial %s  model %s  saved %s\n", args[0], a.Serial(), in.Model, in.Date)
-	fmt.Printf("time-out timer %d s\n\n", c.TOT())
+	fmt.Println("Radio Wide:")
+	for _, f := range c.RadioWide().Fields() {
+		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
+	}
+	fmt.Println()
 	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   record")
 	for _, m := range c.Modes() {
 		sp := "25 kHz"
@@ -355,4 +364,101 @@ func setTOT(args []string) error {
 		fmt.Printf("time-out timer %d s -> %d s\n", old, sec)
 		return nil
 	})
+}
+
+// radioWide sets Radio Wide options by key=value; values match RSS's
+// wording, case ignored, and a unique start of a choice is enough.
+func radioWide(args []string) error {
+	if len(args) < 3 {
+		return fmt.Errorf("radiowide needs ARCHIVE OUT KEY=VALUE...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		old := c.RadioWide()
+		w := old
+		for _, kv := range args[2:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("%q: give KEY=VALUE", kv)
+			}
+			if err := setWide(&w, strings.ToLower(k), v); err != nil {
+				return err
+			}
+		}
+		if err := c.SetRadioWide(w); err != nil {
+			return err
+		}
+		ch := codeplug.Changes(old, c.RadioWide())
+		if len(ch) == 0 {
+			fmt.Println("no change")
+		}
+		for _, l := range ch {
+			fmt.Println(l)
+		}
+		return nil
+	})
+}
+
+// choose matches v against choices: exact or a unique start, case ignored.
+func choose(v string, choices ...string) (string, error) {
+	var hit []string
+	for _, c := range choices {
+		if strings.EqualFold(c, v) {
+			return c, nil
+		}
+		if strings.HasPrefix(strings.ToLower(c), strings.ToLower(v)) {
+			hit = append(hit, c)
+		}
+	}
+	if len(hit) == 1 {
+		return hit[0], nil
+	}
+	return "", fmt.Errorf("%q: choose one of %s", v, strings.Join(choices, ", "))
+}
+
+func setWide(w *codeplug.RadioWide, k, v string) error {
+	is := func(yes, no string) (bool, error) {
+		c, err := choose(v, yes, no)
+		return c == yes, err
+	}
+	var err error
+	switch k {
+	case "a", "b", "c":
+		var b string
+		if b, err = choose(v, codeplug.Buttons...); err == nil {
+			*map[string]*string{"a": &w.ButtonA, "b": &w.ButtonB, "c": &w.ButtonC}[k] = b
+		}
+	case "scan":
+		w.ScanButton, err = choose(v, codeplug.ScanButtons...)
+	case "unmute":
+		w.AndStd, err = is("AND/STD", "AND/OR")
+	case "startup":
+		w.StartHigh, err = is("Hi", "Low")
+	case "tot":
+		w.TOT, err = strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(v), "s"))
+	case "rekey":
+		w.TOTRekey, err = is("on", "off")
+	case "csq":
+		w.TalkaroundCSQ, err = is("on", "off")
+	case "handset":
+		w.Handset, err = is("on", "off")
+	case "color", "colour":
+		w.Green, err = is("Green", "Amber")
+	case "channels":
+		w.Channels, err = strconv.Atoi(v)
+	case "powerup":
+		w.Monitor, err = is("Monitor", "Standard")
+	case "protocol":
+		w.MOOIS2, err = is("MOOIS 2.0", "MOOIS 1.0")
+		if err != nil {
+			w.MOOIS2, err = is("2.0", "1.0")
+		}
+	case "board":
+		w.BoardType, err = choose(v, codeplug.BoardTypes...)
+	default:
+		return fmt.Errorf("unknown key %q: a b c scan unmute startup tot rekey csq handset color channels powerup protocol board", k)
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", k, err)
+	}
+	return nil
 }

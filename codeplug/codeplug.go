@@ -442,14 +442,13 @@ const (
 // TOT is the transmit time-out timer in seconds.
 func (c *Codeplug) TOT() int { return int(c.img[totByte]) }
 
-// SetTOT sets the time-out timer. RSS accepted 15 and 60; the range it
-// allows is not known yet, so this allows 15–255 seconds in 1 s steps.
+// SetTOT sets the time-out timer: 0–255 seconds, as RSS 3.2 allows
+// (it calls 300 out of range).
 func (c *Codeplug) SetTOT(sec int) error {
-	if sec < 15 || sec > 255 {
-		return fmt.Errorf("time-out timer %d s: mrss allows 15–255", sec)
+	if sec < 0 || sec > 255 {
+		return fmt.Errorf("time-out timer %d s: RSS allows 0–255", sec)
 	}
 	c.img[totByte] = byte(sec)
-	c.img[headerCheck] = 0
-	c.img[headerCheck] = -sum(c.img[headerStart:firstBlock])
+	c.fixHeader()
 	return nil
 }

@@ -68,4 +68,32 @@ the check byte. Edits here must fix it, as RSS does.
 
 | Byte | Contents | How sure |
 |---|---|---|
-| 0x43 | Time-out timer, seconds | Confirmed in RSS 3.2: 60 → 15 changed only 0x43 (0x3C → 0x0F) and 0x6B |
+| 0x3E | Scan button: 0x00 Null/Opt Board Button, 0x85 Scan/NuisDel (with 0x49 bit 0x10: Scan/NuisDel/Prog) | Confirmed |
+| 0x3F, 0x40, 0x41 | Option buttons A, B, C, one code each (below) | Confirmed |
+| 0x42 | Flags: 0x01 24 channels (else 20), 0x04 Talkaround CSQ, 0x08 amber (else green), 0x10 start-up power Hi, 0x20 unmute AND/STD (else AND/OR), 0x40 TOT rekey delay, 0x80 power up in Monitor. 0x02 not seen to change | Confirmed |
+| 0x43 | Time-out timer, seconds, 0–255 (RSS calls 300 out of range) | Confirmed in RSS 3.2: 60 → 15 changed only 0x43 (0x3C → 0x0F) and 0x6B |
+| 0x46 | 0x20 handset enable; other bits kept | Confirmed |
+| 0x49 | 0x10 scan button programs the scan list; 0x20 is set in MM-RADIO, meaning not known | Confirmed for 0x10 |
+| 0x5A | Option board: 0x00 None, 0x01 Simple SelCall, 0x02 Simple Decoder Code, 0x13 Full Serial Interface; 0x40 MOOIS 2.0 (RSS then forces Full Serial: 0x53) | Confirmed |
+| 0x5C–0x5D, 0x69–0x6A | With a Talkaround button: end of the used area (0x01AD → 0x01D5) and the talkaround table's address (0x2F2D) | One sample |
+
+Option button codes: 0x00 Null/Opt Board Button, 0x04 Volume Set,
+0x08 LCD BackLight, 0x09 Talkaround, 0x0A Local/Distance, 0x0C Phone
+Repertoire, 0x12 Hi/Low Power, 0x83 Mon/VolSet. RSS refuses two buttons
+with the same function (Null excepted), enables Start-up Power only when
+a button is Hi/Low Power, and Talkaround CSQ only when one is Talkaround.
+
+How these were found (2026-12-19): RSS 3.2 in the scratch VM, one field
+changed from the bench radio's read per archive, 25 archives saved and
+diffed. `MRSS_RSS_ARCHIVES=DIR go test ./codeplug` replays them: mrss,
+given the settings RSS shows, writes the same 0x13–0x6B in all 24 that
+do not use Talkaround. Pick from the open list (Alt+Down, arrows, Enter):
+RSS does not store a value changed in a closed combo from the keyboard.
+
+Talkaround is not done. Giving a button Talkaround makes RSS add a
+40-byte table after the aliases (at 0x1AD: for each mode, the TX
+synthesizer word for its RX frequency, then one byte), point 0x5C and
+0x69 at it, check Talkaround CSQ, and set low bits of byte 13 in most
+mode records. That rule (bit 0 on modes 6–13, bit 1 too on 12–13; none
+on modes 1–5, which are below 150 MHz) is not understood from one
+sample, so mrss refuses to add or remove Talkaround and leaves it to RSS.

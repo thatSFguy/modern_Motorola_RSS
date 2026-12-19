@@ -166,10 +166,17 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 	var out []string
 	hc, herr := codeplug.Parse(append([]byte(nil), have[:]...))
 	wc, werr := codeplug.Parse(append([]byte(nil), want[:]...))
-	known := map[int]bool{0x43: true, 0x6b: true}
+	known := map[int]bool{0x3e: true, 0x3f: true, 0x40: true, 0x41: true, 0x42: true, 0x43: true, 0x6b: true}
 	if herr == nil && werr == nil {
-		if hc.TOT() != wc.TOT() {
-			out = append(out, fmt.Sprintf("time-out timer %d s -> %d s", hc.TOT(), wc.TOT()))
+		out = append(out, codeplug.Changes(hc.RadioWide(), wc.RadioWide())...)
+		if have[0x46]&^0x20 == want[0x46]&^0x20 {
+			known[0x46] = true
+		}
+		if have[0x49]&^0x10 == want[0x49]&^0x10 {
+			known[0x49] = true
+		}
+		if have[0x5a]&^0x53 == want[0x5a]&^0x53 {
+			known[0x5a] = true
 		}
 		hm, wm := hc.Modes(), wc.Modes()
 		if len(hm) == len(wm) {
