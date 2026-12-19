@@ -37,6 +37,8 @@
     padding: 8px 18px; margin-bottom: -1px; font-size: 14px; color: var(--muted); cursor: pointer; }
   .tabs [role=tab][aria-selected=true] { background: var(--panel); border-color: var(--line); color: inherit; font-weight: 600; }
   .tabs [role=tab]:hover { color: inherit; }
+  .listbar { display: flex; gap: 6px; align-items: center; padding: 8px 6px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
+  .listbar .note { margin-left: auto; }
   .tabs .dot { color: var(--changed); font-weight: bold; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   #modes { list-style: none; margin: 0; padding: 4px 0; max-height: 70vh; overflow: auto; outline: none; }
@@ -122,6 +124,11 @@
   <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
   <div class="panel">
     <ul id="modes" tabindex="0" aria-label="Modes"></ul>
+    <div class="listbar">
+      <button type="button" id="addMode">Add</button>
+      <button type="button" id="delMode">Delete</button>
+      <span class="note" id="modeCount"></span>
+    </div>
   </div>
   <div>
     <div class="panel">
@@ -137,6 +144,9 @@
             <input type="text" id="aliasName" maxlength="8" size="9" title="Rename this alias">
           </div>
           <p class="note" id="aliasNote"></p>
+          <div class="row"><label class="k" for="copyTo">Copy to</label>
+            <select id="copyTo"></select>
+            <button type="button" id="copyMode">Copy this mode</button></div>
         </fieldset>
         <fieldset>
           <legend id="spacingLegend">Channel spacing</legend>
@@ -276,13 +286,22 @@ function render() {
     li.className = (i === sel ? "sel " : "") + (m.changed ? "changed" : "");
     li.innerHTML = `<span class="n"></span><span class="a"></span><span class="f"></span>`;
     li.querySelector(".n").textContent = m.n;
-    li.querySelector(".a").textContent = m.alias || "(none)";
+    li.querySelector(".a").textContent = m.aliasIndex < 0 ? `(${m.n})` : m.alias;
+    if (m.added) li.title = "added";
     li.querySelector(".f").textContent = (m.rx ? (+m.rx).toFixed(4) : "-") + (m.narrow ? " N" : "");
     li.onclick = () => choose(i);
     ul.appendChild(li);
   });
   const a = $("alias"); a.textContent = "";
-  st.aliases.forEach((name, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}  ${name}`; a.appendChild(o); });
+  const opt = (v, t) => { const o = document.createElement("option"); o.value = v; o.textContent = t; a.appendChild(o); };
+  opt(-1, "(the mode number)");
+  st.aliases.forEach((name, i) => opt(i, `${i + 1}  ${name}`));
+  opt("new", "New alias…");
+  const ct = $("copyTo"); ct.textContent = "";
+  st.modes.forEach(m => { const o = document.createElement("option"); o.value = m.n; o.textContent = `${m.n}  ${m.aliasIndex < 0 ? "(" + m.n + ")" : m.alias}`; ct.appendChild(o); });
+  $("modeCount").textContent = `${st.modes.length} of ${st.maxModes}`;
+  $("addMode").disabled = st.modes.length >= st.maxModes;
+  $("delMode").disabled = st.modes.length <= 1;
   fill();
   fillWide();
   renderChanges();
@@ -304,9 +323,23 @@ function fill() {
 }
 
 function aliasNote() {
-  const i = +$("alias").value;
+  const v = $("alias").value, box = $("aliasName");
+  if (v === "new") {
+    box.disabled = false; box.value = ""; box.placeholder = "NAME"; box.title = "The new alias, up to 8 characters";
+    $("aliasNote").textContent = "Type the new name, then Apply. It is added to the alias table.";
+    box.focus();
+    return;
+  }
+  const i = +v;
+  box.placeholder = ""; box.title = "Rename this alias";
+  if (i < 0) {
+    box.disabled = true; box.value = "";
+    $("aliasNote").textContent = "The radio shows the mode number instead of a name (RSS: Display Default).";
+    return;
+  }
+  box.disabled = false;
   const users = st.modes.filter(m => m.aliasIndex === i).map(m => m.n);
-  $("aliasName").value = st.aliases[i];
+  box.value = st.aliases[i];
   $("aliasNote").textContent = users.length > 1 ? `Renaming alias ${i + 1} changes modes ${users.join(", ")}.` : "";
 }
 
@@ -327,18 +360,21 @@ function choose(i) { if (i < 0 || i >= st.modes.length) return; sel = i; render(
 function renderChanges() {
   const box = $("changes");
   $("dotWide").hidden = !(st.wideChanges || []).length;
-  $("dotChannels").hidden = !st.modes.some(m => m.was);
+  $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
   for (const c of st.wideChanges || []) lines.push(c.replaceAll("->", "→"));
+  if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
+  for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
+    if (m.added) { lines.push(`Mode ${m.n} added: ${m.aliasIndex < 0 ? "shows its number" : m.alias}, ${m.rx}`); return; }
     const o = m.was; if (!o) return;
     const d = [];
-    if (o.alias !== m.alias) d.push(`alias ${o.alias} → ${m.alias}`);
+    if (o.alias !== m.alias) d.push(`alias ${o.alias || "(number)"} → ${m.alias || "(number)"}`);
     if (o.rx !== m.rx) d.push(`RX ${o.rx} → ${m.rx}`);
     if (o.tx !== m.tx) d.push(`TX ${o.tx || "none"} → ${m.tx || "none"}`);
     if (o.narrow !== m.narrow) d.push(m.narrow ? "wide → 12.5 kHz" : "12.5 kHz → wide");
-    lines.push(`Mode ${m.n} ${m.alias}: ${d.join("; ") || "record changed"}`);
+    lines.push(`Mode ${m.n}${m.wasN ? " (was " + m.wasN + ")" : ""} ${m.alias}: ${d.join("; ") || "other settings changed"}`);
   });
   box.hidden = false;
   box.innerHTML = '<strong>Changes not yet saved to a file</strong> <span class="note">(they exist only in this page until you Save, Download or Write to radio)</span><ul></ul>';
@@ -365,9 +401,13 @@ $("form").onsubmit = async e => {
   e.preventDefault();
   if (!validFreq($("rx").value, false) || !validFreq($("tx").value, true)) { say("Frequencies are in MHz, 136–174.", "err"); return; }
   const m = st.modes[sel];
-  const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: +$("alias").value };
+  const av = $("alias").value;
+  const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: av === "new" ? m.aliasIndex : +av };
   const name = $("aliasName").value.trim().toUpperCase();
-  if (name !== st.aliases[body.aliasIndex]) body.aliasName = name;
+  if (av === "new") {
+    if (!name) { say("Type a name for the new alias.", "err"); return; }
+    body.newAlias = name;
+  } else if (body.aliasIndex >= 0 && name !== st.aliases[body.aliasIndex]) body.aliasName = name;
   const low = [body.rx, body.tx].filter(v => v.trim() && +v < 150);
   try {
     await load(await post("/api/mode", body));
@@ -527,6 +567,28 @@ $("jobClose").onclick = () => { $("jobBox").hidden = true; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("jobClose").hidden) $("jobBox").hidden = true; });
 
 
+// ---- Add, Delete and Copy, as on RSS's Mode screen ----
+async function modeOp(body, done) {
+  try {
+    const r = await post("/api/modeop", body);
+    if (r.select) sel = r.select - 1;
+    await load(r);
+    say(done(r), "ok");
+  } catch (err) { say(err.message, "err"); }
+}
+$("addMode").onclick = () => modeOp({ op: "add" }, r => `Added mode ${r.select}: a copy of mode 1 that shows its number. Set its alias and frequency, then Apply.`);
+$("delMode").onclick = () => {
+  const m = st.modes[sel];
+  if (!confirm(`Delete mode ${m.n} ${m.aliasIndex < 0 ? "" : m.alias}? The modes after it move up one.`)) return;
+  modeOp({ op: "delete", n: m.n }, () => `Deleted mode ${m.n}.`);
+};
+$("copyMode").onclick = () => {
+  const from = st.modes[sel].n, to = +$("copyTo").value;
+  if (from === to) { say("Choose another mode to copy onto.", "err"); return; }
+  if (!confirm(`Overwrite mode ${to} with mode ${from}?`)) return;
+  modeOp({ op: "copy", n: from, to }, () => `Mode ${from} copied onto mode ${to}.`);
+};
+
 // ---- Tabs: Channels and Radio wide ----
 const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"]];
 function showTab(btnId, focus) {
@@ -567,14 +629,17 @@ const INFO = [
   ["#writeRadio", ["Program the radio with what this page shows. First it reads the radio and saves that as MB… (your backup), and refuses an archive from a different radio.",
     "Then it lists what will change and waits for your OK. It writes, reads back to check, and saves the result as MW…. About 18 s in all."]],
   ["#title", ["A mode is RSS's word for a channel: receive and transmit frequencies with their settings. Pick one in the list on the left; the arrow keys move through it. N marks 12.5 kHz modes, * modes you have changed."]],
-  ["label[for=alias]", ["The name the radio's display shows for this mode, up to 8 characters. Modes pick a name from a shared alias table.",
-    "The box beside it renames that table entry, so every mode using the same alias changes too."]],
+  ["label[for=alias]", ["The name the radio's display shows for this mode, up to 8 characters, picked from a shared alias table; or the mode number (RSS: Display Default). New alias… adds a name.",
+    "The box beside it renames the chosen alias, so every mode using it changes too. An alias no mode shows any more leaves the table, as in RSS."]],
   ["#spacingLegend", ["12.5 kHz is narrowband; 20/25/30 kHz is wideband. Match the other radios on the channel: with a mismatch you sound too loud and distorted to them, or they sound too quiet to you."]],
   ["label[for=rx]", ["The frequency the radio listens on, in MHz. This radio is rated 150–174 MHz; mrss says so if the radio's synthesizer cannot make a frequency."]],
   ["label[for=tx]", ["The frequency the radio transmits on, in MHz. The same as RX for simplex (radio to radio); different for a repeater, which listens on one frequency and retransmits on another. Leave it empty for receive only."]],
   ["#copy", ["Copy the RX frequency to TX, making the mode simplex."]],
   ["#rxSqLabel", ["What opens the speaker. CSQ (carrier squelch): any signal. TPL: only a signal carrying the right sub-audible tone (also called PL or CTCSS). DPL: only one with the right digital code (DCS).",
     "On TX, the tone or code is sent so other radios with the same setting hear you. Shown, not editable: mrss has not decoded these bytes yet."]],
+  ["#addMode", ["Add a mode after the last, as RSS's Add does: a copy of mode 1 that shows its number. The radio holds up to Maximum channels (Radio wide tab)."]],
+  ["#delMode", ["Delete the selected mode. The modes after it move up one. If no other mode shows its alias, the alias leaves the table, as in RSS."]],
+  ["label[for=copyTo]", ["Overwrite another mode with this one: frequencies, alias and every setting, as RSS's Copy does. The number of modes does not change."]],
   ["#raw", ["The mode's 15 bytes as stored in the radio, for reference and debugging."]],
   ["label[for=wA]", BUTTONS_HELP], ["label[for=wB]", BUTTONS_HELP], ["label[for=wC]", BUTTONS_HELP],
   ["label[for=wScan]", ["Scan/NuisDel: press to start scanning; while scanning, hold 1 s to drop a busy channel from the scan list until the radio is turned off (nuisance delete).",

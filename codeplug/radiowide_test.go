@@ -37,8 +37,9 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dir, "M*"))
 	n := 0
 	for _, f := range files {
-		if filepath.Base(f) == "MREAD" || filepath.Base(f) == "MA2R" {
-			continue // MA2R also retunes a mode: checked below
+		switch filepath.Base(f) {
+		case "MREAD", "MA2R", "MADD", "MADD6", "MADDC", "MDEL", "MCPY", "MTADD", "MTDEL", "MALIAS", "MALIAS2", "MALIAS3":
+			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
 		if rss.Serial() != base.Serial() {
@@ -98,5 +99,52 @@ func same(t *testing.T, name string, got, want []byte) {
 		if got[i] != want[i] {
 			t.Errorf("%s: codeplug %#03x is %02x, RSS saved %02x", name, i, got[i], want[i])
 		}
+	}
+}
+
+// TestModesMatchRSS replays RSS 3.2's Add, Delete and Copy on the Mode
+// screen; see TestRadioWideMatchesRSS for MRSS_RSS_ARCHIVES.
+func TestModesMatchRSS(t *testing.T) {
+	dir := os.Getenv("MRSS_RSS_ARCHIVES")
+	if dir == "" {
+		t.Skip("MRSS_RSS_ARCHIVES not set")
+	}
+	cases := []struct {
+		base, want string
+		do         func(*codeplug.Codeplug) error
+	}{
+		{"MREAD", "MADD", func(c *codeplug.Codeplug) error { _, err := c.AddMode(); return err }},
+		{"MREAD", "MADDC", func(c *codeplug.Codeplug) error {
+			if err := c.CopyMode(5, 0); err != nil {
+				return err
+			}
+			_, err := c.AddMode()
+			return err
+		}},
+		{"MREAD", "MDEL", func(c *codeplug.Codeplug) error { return c.DeleteMode(6) }},
+		{"MREAD", "MCPY", func(c *codeplug.Codeplug) error { return c.CopyMode(5, 8) }},
+		{"MA2", "MTADD", func(c *codeplug.Codeplug) error { _, err := c.AddMode(); return err }},
+		{"MA2", "MTDEL", func(c *codeplug.Codeplug) error { return c.DeleteMode(6) }},
+		// Mode 14 (added, Display Default) set to Alias: RSS picks SIMPLEX.
+		{"MADD", "MALIAS", func(c *codeplug.Codeplug) error { return c.SetModeAlias(13, 14) }},
+		// Mode 13 set to Display Default, then to mode 12's alias: its own alias is dropped.
+		{"MADD", "MALIAS2", func(c *codeplug.Codeplug) error { return c.SetModeAlias(12, -1) }},
+		{"MADD", "MALIAS3", func(c *codeplug.Codeplug) error { return c.SetModeAlias(12, 12) }},
+	}
+	for _, k := range cases {
+		if !exists(filepath.Join(dir, k.want)) {
+			t.Logf("%s: not there, skipped", k.want)
+			continue
+		}
+		got := load(t, filepath.Join(dir, k.base)).Codeplug
+		c, err := codeplug.Parse(got[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.do(c); err != nil {
+			t.Errorf("%s: %v", k.want, err)
+			continue
+		}
+		same(t, k.want, got[:], load(t, filepath.Join(dir, k.want)).Codeplug[:])
 	}
 }

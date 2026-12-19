@@ -30,8 +30,11 @@ type session struct {
 	name string
 	orig []byte
 	a    *archive.Archive
-	dir  string     // where Save writes, beside the opened file
-	job  *job       // the radio read or write running, or the last one
+	dir  string // where Save writes, beside the opened file
+	job  *job   // the radio read or write running, or the last one
+	// from[i] is the mode, as opened, that mode i came from (-1: added),
+	// so the list of changes follows modes through Add and Delete.
+	from []int
 	sim  *radio.Sim // with -sim: a simulated radio on port "simulator"
 }
 
@@ -72,6 +75,7 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/save", s.save)
 	mux.HandleFunc("GET /api/download", s.download)
 	mux.HandleFunc("POST /api/radiowide", s.radioWide)
+	mux.HandleFunc("POST /api/modeop", s.modeOp)
 	mux.HandleFunc("GET /api/ports", s.ports)
 	mux.HandleFunc("GET /api/job", s.getJob)
 	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
@@ -120,6 +124,7 @@ func (s *session) open(name string, b []byte) error {
 		return err
 	}
 	s.name, s.orig, s.a = name, append([]byte(nil), b...), a
+	s.resetOrigin()
 	return nil
 }
 
@@ -135,7 +140,9 @@ type modeJSON struct {
 	ToneKnown  bool     `json:"toneKnown"`
 	Raw        string   `json:"raw"`
 	Changed    bool     `json:"changed"`
-	Was        *wasJSON `json:"was,omitempty"` // as opened, when changed
+	Was        *wasJSON `json:"was,omitempty"`   // as opened, when changed
+	Added      bool     `json:"added,omitempty"` // not among the modes as opened
+	WasN       int      `json:"wasN,omitempty"`  // its number as opened, if it moved
 }
 
 type wasJSON struct {
@@ -159,6 +166,10 @@ type stateJSON struct {
 	TOT     int        `json:"tot"`
 	WasTOT  int        `json:"wasTot"` // as opened
 
+	WasModes    int                 `json:"wasModes"`          // as opened
+	Deleted     []string            `json:"deleted,omitempty"` // modes as opened that are gone
+	Select      int                 `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
+	MaxModes    int                 `json:"maxModes"`
 	Wide        *codeplug.RadioWide `json:"wide,omitempty"`
 	WideChanges []string            `json:"wideChanges,omitempty"` // since opened
 	Choices     map[string][]string `json:"choices,omitempty"`
@@ -177,20 +188,49 @@ func (s *session) state() stateJSON {
 	st := stateJSON{Open: true, Name: s.name, Dir: s.dir, Serial: s.a.Serial(), Model: in.Model,
 		Date: in.Date, Comment: in.Comment, Aliases: c.Aliases(), Changed: s.a.Codeplug != o.Codeplug, TOT: c.TOT(), WasTOT: oc.TOT()}
 	wide := c.RadioWide()
+	st.MaxModes = wide.Channels
 	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
 	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes}
-	for i, m := range c.Modes() {
+	ms := c.Modes()
+	from := s.from
+	if len(from) != len(ms) { // not tracked: compare by position
+		from = make([]int, len(ms))
+		for i := range from {
+			from[i] = i
+			if i >= len(om) {
+				from[i] = -1
+			}
+		}
+	}
+	kept := make([]bool, len(om))
+	for i, m := range ms {
 		rx, tx, ok := m.Tones()
-		was := om[i]
-		ch := m.Raw != was.Raw || m.Alias != was.Alias
 		mj := modeJSON{N: i + 1, AliasIndex: m.AliasIndex, Alias: m.Alias,
 			RX: freqText(m.RX), TX: freqText(m.TX), Narrow: m.Narrow, RXTone: rx, TXTone: tx,
-			ToneKnown: ok, Raw: fmt.Sprintf("% x", m.Raw), Changed: ch}
-		if ch {
-			mj.Was = &wasJSON{was.Alias, freqText(was.RX), freqText(was.TX), was.Narrow}
+			ToneKnown: ok, Raw: fmt.Sprintf("% x", m.Raw)}
+		if from[i] < 0 || from[i] >= len(om) {
+			mj.Changed, mj.Added = true, true
+		} else {
+			was := om[from[i]]
+			kept[from[i]] = true
+			// Byte 0 is the alias's place in the table, which moves when
+			// another alias is dropped: compare the name instead.
+			if string(m.Raw[1:]) != string(was.Raw[1:]) || m.Alias != was.Alias || (m.AliasIndex < 0) != (was.AliasIndex < 0) {
+				mj.Changed = true
+				mj.Was = &wasJSON{was.Alias, freqText(was.RX), freqText(was.TX), was.Narrow}
+			}
+			if from[i] != i {
+				mj.WasN = from[i] + 1
+			}
 		}
 		st.Modes = append(st.Modes, mj)
 	}
+	for k, gone := range kept {
+		if !gone {
+			st.Deleted = append(st.Deleted, fmt.Sprintf("%d %s", k+1, om[k].Alias))
+		}
+	}
+	st.WasModes = len(om)
 	return st
 }
 
@@ -240,6 +280,7 @@ type modeEdit struct {
 	Narrow     bool    `json:"narrow"`
 	AliasIndex int     `json:"aliasIndex"`
 	AliasName  *string `json:"aliasName"` // rename the alias itself (every mode using it)
+	NewAlias   *string `json:"newAlias"`  // show a new alias (added to the table)
 }
 
 // editMode applies one mode's form to a copy of the codeplug and keeps
@@ -287,17 +328,23 @@ func (s *session) editMode(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if e.AliasIndex != ms[i].AliasIndex {
-			if err := c.SetModeAlias(i, e.AliasIndex); err != nil {
-				return err
-			}
-		}
-		if e.AliasName != nil {
+		// Rename first: switching alias may drop one and renumber the rest.
+		if e.AliasName != nil && e.NewAlias == nil && e.AliasIndex >= 0 && e.AliasIndex < len(c.Aliases()) {
 			name := strings.ToUpper(strings.TrimSpace(*e.AliasName))
 			if name != c.Aliases()[e.AliasIndex] {
 				if err := c.SetAlias(e.AliasIndex, name); err != nil {
 					return err
 				}
+			}
+		}
+		switch {
+		case e.NewAlias != nil:
+			if err := c.SetModeNewAlias(i, strings.ToUpper(strings.TrimSpace(*e.NewAlias))); err != nil {
+				return err
+			}
+		case e.AliasIndex != ms[i].AliasIndex:
+			if err := c.SetModeAlias(i, e.AliasIndex); err != nil {
+				return err
 			}
 		}
 		_, err = codeplug.Parse(work.Codeplug[:])
@@ -319,6 +366,7 @@ func (s *session) revert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.a, _ = archive.Decode(s.orig)
+	s.resetOrigin()
 	reply(w, s.state(), nil)
 }
 
@@ -389,4 +437,18 @@ func (s *session) download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Write(s.a.Encode(newKey()))
+}
+
+// resetOrigin marks every mode as its own original; the caller holds s.mu.
+func (s *session) resetOrigin() {
+	s.from = nil
+	if s.a == nil {
+		return
+	}
+	if c, err := codeplug.Parse(s.a.Codeplug[:]); err == nil {
+		s.from = make([]int, len(c.Modes()))
+		for i := range s.from {
+			s.from[i] = i
+		}
+	}
 }

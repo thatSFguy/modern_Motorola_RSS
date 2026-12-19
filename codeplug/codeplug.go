@@ -377,12 +377,9 @@ func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
 	return nil
 }
 
-// SetAlias renames alias n (as numbered by Mode.AliasIndex): up to 8
-// characters, upper case letters, digits, space and . - / are safe.
-func (c *Codeplug) SetAlias(n int, name string) error {
-	b := c.block(TypeAliases)
-	if b == nil || n < 0 || n >= b.Count {
-		return fmt.Errorf("alias %d does not exist", n)
+func checkAlias(name string) error {
+	if strings.TrimSpace(name) == "" {
+		return errors.New("an alias needs at least one character")
 	}
 	if len(name) > 8 {
 		return fmt.Errorf("alias %q is longer than 8 characters", name)
@@ -392,23 +389,21 @@ func (c *Codeplug) SetAlias(n int, name string) error {
 			return fmt.Errorf("alias %q: only printable ASCII", name)
 		}
 	}
-	start, _ := b.data()
-	copy(c.img[start+8*n:start+8*n+8], fmt.Sprintf("%-8s", name))
-	c.fix(b)
 	return nil
 }
 
-// SetModeAlias points mode i at alias n of the alias table.
-func (c *Codeplug) SetModeAlias(i, n int) error {
-	b := c.block(TypeModes)
-	if i < 0 || i >= b.Count {
-		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
-	}
-	if n < 0 || n >= len(c.Aliases()) {
+// SetAlias renames alias n (as numbered by Mode.AliasIndex): up to 8
+// characters, upper case letters, digits, space and . - / are safe.
+func (c *Codeplug) SetAlias(n int, name string) error {
+	b := c.block(TypeAliases)
+	if b == nil || n < 0 || n >= b.Count {
 		return fmt.Errorf("alias %d does not exist", n)
 	}
+	if err := checkAlias(name); err != nil {
+		return err
+	}
 	start, _ := b.data()
-	c.img[start+15*i+aliasByte] = byte(0x40 + n)
+	copy(c.img[start+8*n:start+8*n+8], fmt.Sprintf("%-8s", name))
 	c.fix(b)
 	return nil
 }

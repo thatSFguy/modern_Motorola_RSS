@@ -45,7 +45,7 @@ func (c *Codeplug) talkEntry(at, i int, rx int64) error {
 }
 
 func (c *Codeplug) fixTalkaround(at int) {
-	n := c.block(TypeModes).Count
+	n := int(c.img[firstBlock+1]) // the mode count, current even mid-change
 	c.img[at+3*n] = 0
 	c.img[at+3*n] = -sum(c.img[at : at+3*n])
 }

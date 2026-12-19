@@ -258,3 +258,70 @@ func TestUIRadio(t *testing.T) {
 		t.Errorf("write without X-Mrss: %d", w.Code)
 	}
 }
+
+// TestUIModeOps adds, re-aliases, copies and deletes modes through the
+// page's endpoints and checks the list of changes follows them.
+func TestUIModeOps(t *testing.T) {
+	b := testArchive(t)
+	a, err := archive.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The layout fields RSS keeps: the used end and the block addresses.
+	cp := a.Codeplug[:]
+	const base = 0x2d80
+	modes, aliases, end := 0x6c, 0x6c+3+15, 0x6c+3+15+3+8
+	for _, f := range [][2]int{{0x5c, end}, {0x5f, base + modes}, {0x67, base + aliases}} {
+		cp[f[0]], cp[f[0]+1] = byte(f[1]>>8), byte(f[1])
+	}
+	for i := end; i < 0x26b; i++ {
+		cp[i] = 0xff
+	}
+	var s byte
+	for _, c := range cp[0x13:0x6b] {
+		s += c
+	}
+	cp[0x6b] = -s
+	b = a.Encode(0x5a)
+
+	ses := &session{dir: t.TempDir()}
+	if err := ses.open("MTEST", b); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/mode", ses.editMode)
+	mux.HandleFunc("POST /api/modeop", ses.modeOp)
+	h := localOnly(mux)
+
+	code, v := do(t, h, "POST", "/api/modeop", `{"op":"add"}`)
+	if code != 200 || v["select"] != 2.0 || len(v["modes"].([]any)) != 2 {
+		t.Fatalf("add: %d %v", code, v)
+	}
+	if m := v["modes"].([]any)[1].(map[string]any); m["added"] != true || m["aliasIndex"] != -1.0 {
+		t.Errorf("added mode: %v", m)
+	}
+	code, v = do(t, h, "POST", "/api/mode", `{"n":2,"rx":"151.82","tx":"151.82","narrow":false,"aliasIndex":-1,"newAlias":"murs1"}`)
+	if code != 200 || v["modes"].([]any)[1].(map[string]any)["alias"] != "MURS1" {
+		t.Fatalf("new alias: %d %v", code, v)
+	}
+	if code, v = do(t, h, "POST", "/api/modeop", `{"op":"copy","n":2,"to":1}`); code != 200 {
+		t.Fatalf("copy: %d %v", code, v)
+	}
+	// RSS's Copy leaves the overwritten mode's alias in the table.
+	if al := v["aliases"].([]any); len(al) != 2 || al[1] != "MURS1" {
+		t.Errorf("aliases after copy: %v", al)
+	}
+	code, v = do(t, h, "POST", "/api/modeop", `{"op":"delete","n":1}`)
+	if code != 200 || len(v["modes"].([]any)) != 1 || fmt.Sprint(v["deleted"]) != "[1 TEST]" {
+		t.Fatalf("delete: %d %v", code, v)
+	}
+	if m := v["modes"].([]any)[0].(map[string]any); m["added"] != true {
+		t.Errorf("remaining mode should be the added one: %v", m)
+	}
+	if code, _ := do(t, h, "POST", "/api/modeop", `{"op":"delete","n":1}`); code != 400 {
+		t.Error("deleted the last mode")
+	}
+	if code, _ := do(t, h, "POST", "/api/modeop", `{"op":"rename"}`); code != 400 {
+		t.Error("unknown op accepted")
+	}
+}

@@ -21,6 +21,44 @@ archive's key and header checksum.
 | 0x5A | 22 bytes | Not decoded |
 | 0x5E | 8 bytes | Aliases, ASCII, space-padded |
 
+### Layout: block addresses and the used end
+
+Established from all 46 archives on the bench and 9 RSS 3.2 saves of the
+Mode screen's Add, Delete, Copy and Display Type (see `TestModesMatchRSS`).
+
+The blocks follow each other from 0x6C in this order: modes (0x2F), the
+optional 0x5A block, aliases (0x5E), then the optional talkaround table.
+The radio-wide area points at them with big-endian radio addresses
+(codeplug offset + 0x2D80):
+
+| Offset | What |
+|---|---|
+| 0x5C–0x5D | End of the used space (codeplug offset) |
+| 0x5F–0x60 | Modes block (always 0x2DEC, i.e. 0x6C) |
+| 0x61–0x62 | The 0x5A block, 0 when there is none |
+| 0x63–0x66 | 0 in every archive so far |
+| 0x67–0x68 | Alias block |
+| 0x69–0x6A | Talkaround table, 0 when Talkaround is off |
+
+Unused space up to the copyright text at 0x26B is 0xFF. Every change of
+size moves what follows, updates these addresses and the used end, and
+fills freed bytes with 0xFF; the header check at 0x6B is redone.
+
+### Mode screen operations (as RSS 3.2 does them)
+
+- **Add** appends a copy of mode 1's record that shows its mode number
+  (byte 0 = the new mode's number). With Talkaround on, the table gets
+  an entry too (a copy of mode 1's). Limited by Maximum channels (20/24).
+- **Delete** removes the record (and its talkaround entry). The modes after
+  it move up. Its alias leaves the table if no other mode shows it, and
+  the modes' alias references above it drop by one; modes that show their
+  number are renumbered.
+- **Copy** overwrites the target's 15 bytes (and talkaround entry). The
+  target's old alias stays in the table even if nothing shows it.
+- **Display Type**: Default puts the mode number in byte 0. Moving a mode
+  off an alias no other mode shows removes that alias, as Delete does. A
+  new alias is appended to the table.
+
 ## Mode record (15 bytes)
 
 | Byte | What | How known |

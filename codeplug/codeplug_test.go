@@ -209,19 +209,16 @@ func TestTones(t *testing.T) {
 }
 
 func TestSetModeAlias(t *testing.T) {
-	img := benchImage(t)
-	c, err := Parse(img)
-	if err != nil {
-		t.Fatal(err)
-	}
+	img, c := benchLayout(t)
+	want := c.Aliases()[2]
 	if err := c.SetModeAlias(0, 2); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Parse(img); err != nil {
 		t.Fatal(err)
 	}
-	if m := c.Modes()[0]; m.AliasIndex != 2 || m.Alias != c.Aliases()[2] {
-		t.Errorf("mode 1 alias %d %q", m.AliasIndex, m.Alias)
+	if m := c.Modes()[0]; m.Alias != want {
+		t.Errorf("mode 1 alias %d %q, want %q", m.AliasIndex, m.Alias, want)
 	}
 	if c.SetModeAlias(0, 99) == nil {
 		t.Error("alias 99 accepted")
@@ -361,5 +358,88 @@ func TestTalkaroundRoundTrip(t *testing.T) {
 	}
 	if !bytes.Equal(img, orig) {
 		t.Error("removing Talkaround did not restore the codeplug")
+	}
+}
+
+// benchLayout is benchImage with the radio-wide area filled in as RSS
+// would: buttons, the used end and the block address slots.
+func benchLayout(t *testing.T) ([]byte, *Codeplug) {
+	img := benchImage(t)
+	c, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copy(img[0x3e:], []byte{0x00, 0x12, 0x08, 0x0a, 0x09, 0x3c})
+	end := 0
+	for _, b := range c.Blocks {
+		if _, e := b.data(); e > end {
+			end = e
+		}
+		switch b.Type {
+		case TypeModes:
+			c.putBE16(0x5f, radioBase+b.At)
+		case TypeUnknown:
+			c.putBE16(0x61, radioBase+b.At)
+		case TypeAliases:
+			c.putBE16(0x67, radioBase+b.At)
+		}
+	}
+	for end < len(img) && img[end] != 0xff {
+		end++
+	}
+	c.putBE16(usedEnd, end)
+	c.fixHeader()
+	return img, c
+}
+
+func TestAddDeleteCopy(t *testing.T) {
+	img, c := benchLayout(t)
+	orig := append([]byte(nil), img...)
+	n := len(c.Modes())
+	i, err := c.AddMode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ms := c.Modes()
+	if i != n || len(ms) != n+1 || ms[i].RX != ms[0].RX || ms[i].AliasIndex != -1 {
+		t.Fatalf("added %d: %+v", i, ms[len(ms)-1])
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	// A new alias for it, then back to the number: the table is as before.
+	if err := c.SetModeNewAlias(i, "NEWCH"); err != nil {
+		t.Fatal(err)
+	}
+	if a := c.Aliases(); a[len(a)-1] != "NEWCH" || c.Modes()[i].Alias != "NEWCH" {
+		t.Fatalf("new alias: %v", a)
+	}
+	if err := c.SetModeAlias(i, -1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteMode(i); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(img, orig) {
+		t.Error("add, alias, back and delete did not restore the codeplug")
+	}
+	// Copy, and the limit of maximum channels.
+	if err := c.CopyMode(0, 1); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.Modes(); m[1].Raw != m[0].Raw {
+		t.Error("copy did not copy")
+	}
+	for len(c.Modes()) < 24 {
+		if _, err := c.AddMode(); err != nil {
+			t.Fatalf("mode %d: %v", len(c.Modes())+1, err)
+		}
+	}
+	if _, err := c.AddMode(); err == nil {
+		t.Error("a 25th mode was added")
+	}
+	before := append([]byte(nil), img...)
+	if c.DeleteMode(99) == nil || !bytes.Equal(img, before) {
+		t.Error("bad delete accepted or changed the image")
 	}
 }

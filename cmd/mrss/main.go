@@ -22,6 +22,10 @@ const usage = `usage:
   mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
   mrss write [-y] [-backup DIR] PORT ARCHIVE   program a radio: reads and saves it first,
                                      refuses another radio's archive, reads back after
+  mrss add ARCHIVE OUT               add a mode, as RSS's Add: a copy of mode 1 showing its number
+  mrss delete ARCHIVE OUT MODE        delete a mode (its alias goes if no other mode shows it)
+  mrss copy ARCHIVE OUT FROM TO       overwrite mode TO with mode FROM
+  mrss display ARCHIVE OUT MODE NAME|number   show an alias (new names are added) or the mode number
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -53,6 +57,8 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "add", "delete", "copy", "display":
+		err = modeOp(os.Args[1], args)
 	case "radiowide":
 		err = radioWide(args)
 	case "tot":
@@ -472,4 +478,51 @@ func setWide(w *codeplug.RadioWide, k, v string) error {
 		return fmt.Errorf("%s: %w", k, err)
 	}
 	return nil
+}
+
+// modeOp runs the Mode screen's Add, Delete and Copy, and Display Type.
+func modeOp(op string, args []string) error {
+	need := map[string]int{"add": 2, "delete": 3, "copy": 4, "display": 4}[op]
+	if len(args) != need {
+		return fmt.Errorf("%s needs %d arguments; see mrss with no arguments", op, need)
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		switch op {
+		case "add":
+			i, err := c.AddMode()
+			if err == nil {
+				fmt.Printf("added mode %d (a copy of mode 1, showing its number)\n", i+1)
+			}
+			return err
+		case "delete":
+			i, err := pick(ms, args[2])
+			if err != nil {
+				return err
+			}
+			if err := c.DeleteMode(i); err != nil {
+				return err
+			}
+			fmt.Printf("deleted mode %d; modes after it move up one\n", i+1)
+			return nil
+		case "copy":
+			from, err := pick(ms, args[2])
+			if err != nil {
+				return err
+			}
+			to, err := pick(ms, args[3])
+			if err != nil {
+				return err
+			}
+			return c.CopyMode(from, to)
+		}
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		name := strings.ToUpper(args[3])
+		if strings.EqualFold(name, "number") || strings.EqualFold(name, "default") {
+			return c.SetModeAlias(i, -1)
+		}
+		return c.SetModeNewAlias(i, name)
+	})
 }

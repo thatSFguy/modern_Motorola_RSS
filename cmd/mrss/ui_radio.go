@@ -319,3 +319,61 @@ func (s *session) changed() bool {
 	o, err := archive.Decode(s.orig)
 	return err != nil || o.Codeplug != s.a.Codeplug
 }
+
+// modeOp is the Mode screen's Add, Delete and Copy buttons.
+func (s *session) modeOp(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Op string `json:"op"` // add, delete, copy
+		N  int    `json:"n"`  // delete: the mode; copy: from
+		To int    `json:"to"` // copy: to
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.a == nil {
+		reply(w, nil, errors.New("no archive open"))
+		return
+	}
+	work := *s.a
+	c, err := codeplug.Parse(work.Codeplug[:])
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	sel := 0
+	switch req.Op {
+	case "add":
+		sel, err = c.AddMode()
+		sel++
+	case "delete":
+		err = c.DeleteMode(req.N - 1)
+		sel = min(req.N, len(c.Modes()))
+	case "copy":
+		err = c.CopyMode(req.N-1, req.To-1)
+		sel = req.To
+	default:
+		err = fmt.Errorf("unknown mode operation %q", req.Op)
+	}
+	if err == nil {
+		_, err = codeplug.Parse(work.Codeplug[:])
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.a = &work
+	switch req.Op {
+	case "add":
+		s.from = append(s.from, -1)
+	case "delete":
+		if i := req.N - 1; i >= 0 && i < len(s.from) {
+			s.from = append(s.from[:i:i], s.from[i+1:]...)
+		}
+	}
+	st := s.state()
+	st.Select = sel
+	reply(w, st, nil)
+}

@@ -180,38 +180,84 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 			known[0x5a] = true
 		}
 		hm, wm := hc.Modes(), wc.Modes()
-		if len(hm) == len(wm) {
-			for i := range wm {
-				// Bits 0-2 of byte 13 follow Talkaround and RX; not news.
-				hr, wr := hm[i].Raw, wm[i].Raw
-				hr[13] &^= 7
-				wr[13] &^= 7
-				if hr == wr && hm[i].Alias == wm[i].Alias {
-					continue
-				}
-				var d []string
-				if hm[i].Alias != wm[i].Alias {
-					d = append(d, fmt.Sprintf("alias %s -> %s", hm[i].Alias, wm[i].Alias))
-				}
-				if hm[i].RX != wm[i].RX || hm[i].TX != wm[i].TX {
-					d = append(d, fmt.Sprintf("RX/TX %s/%s -> %s/%s", mhz(hm[i].RX), mhz(hm[i].TX), mhz(wm[i].RX), mhz(wm[i].TX)))
-				}
-				if hm[i].Narrow != wm[i].Narrow {
-					d = append(d, map[bool]string{true: "-> 12.5 kHz", false: "-> 25 kHz"}[wm[i].Narrow])
-				}
-				if len(d) == 0 {
-					d = append(d, "other bytes of its record")
-				}
-				out = append(out, fmt.Sprintf("mode %d %s: %s", i+1, wm[i].Alias, strings.Join(d, "; ")))
+		if len(hm) != len(wm) {
+			out = append(out, fmt.Sprintf("number of modes %d -> %d", len(hm), len(wm)))
+		}
+		name := func(m codeplug.Mode) string {
+			if m.AliasIndex < 0 {
+				return "(shows its number)"
 			}
-			for _, at := range []int{talkTable(have), talkTable(want)} {
-				for o := at; at != 0 && o <= at+3*len(wm); o++ {
+			return m.Alias
+		}
+		for i := range max(len(hm), len(wm)) {
+			switch {
+			case i >= len(wm):
+				out = append(out, fmt.Sprintf("mode %d %s removed", i+1, name(hm[i])))
+				continue
+			case i >= len(hm):
+				out = append(out, fmt.Sprintf("mode %d added: %s, RX/TX %s/%s", i+1, name(wm[i]), mhz(wm[i].RX), mhz(wm[i].TX)))
+				continue
+			}
+			// Bits 0-2 of byte 13 follow Talkaround and RX; not news.
+			hr, wr := hm[i].Raw, wm[i].Raw
+			hr[13] &^= 7
+			wr[13] &^= 7
+			if hr == wr && hm[i].Alias == wm[i].Alias {
+				continue
+			}
+			var d []string
+			if name(hm[i]) != name(wm[i]) {
+				d = append(d, fmt.Sprintf("alias %s -> %s", name(hm[i]), name(wm[i])))
+			}
+			if hm[i].RX != wm[i].RX || hm[i].TX != wm[i].TX {
+				d = append(d, fmt.Sprintf("RX/TX %s/%s -> %s/%s", mhz(hm[i].RX), mhz(hm[i].TX), mhz(wm[i].RX), mhz(wm[i].TX)))
+			}
+			if hm[i].Narrow != wm[i].Narrow {
+				d = append(d, map[bool]string{true: "-> 12.5 kHz", false: "-> 25 kHz"}[wm[i].Narrow])
+			}
+			if len(d) == 0 {
+				d = append(d, "other bytes of its record")
+			}
+			out = append(out, fmt.Sprintf("mode %d %s: %s", i+1, name(wm[i]), strings.Join(d, "; ")))
+		}
+		// The layout (block addresses, used end) follows the modes and
+		// aliases, and the talkaround table follows the modes' RX.
+		for o := 0x5c; o <= 0x6a; o++ {
+			known[o] = true
+		}
+		for k, cp := range []*[radio.CodeplugSize]byte{have, want} {
+			if at := talkTable(cp); at != 0 {
+				for o := at; o <= at+3*len([][]codeplug.Mode{hm, wm}[k]); o++ {
 					known[o] = true
 				}
 			}
-			for _, b := range hc.Blocks {
+		}
+		he, we := int(have[0x5c])<<8|int(have[0x5d]), int(want[0x5c])<<8|int(want[0x5d])
+		for o := min(he, we); o < max(he, we) && o < radio.CodeplugSize; o++ {
+			known[o] = true // used in one, free in the other
+		}
+		for _, c := range []*codeplug.Codeplug{hc, wc} {
+			for _, b := range c.Blocks {
 				if b.Type == codeplug.TypeModes || b.Type == codeplug.TypeAliases {
 					for o := b.At; o < b.At+3+b.Count*b.Size; o++ {
+						known[o] = true
+					}
+				}
+			}
+		}
+		// Other blocks only moved if their bytes are the same.
+		for _, hb := range hc.Blocks {
+			for _, wb := range wc.Blocks {
+				if hb.Type != wb.Type || hb.Type == codeplug.TypeModes || hb.Type == codeplug.TypeAliases {
+					continue
+				}
+				hs, he := hb.At, hb.At+3+hb.Count*hb.Size
+				ws, we := wb.At, wb.At+3+wb.Count*wb.Size
+				if string(have[hs:he]) == string(want[ws:we]) {
+					for o := hs; o < he; o++ {
+						known[o] = true
+					}
+					for o := ws; o < we; o++ {
 						known[o] = true
 					}
 				}
