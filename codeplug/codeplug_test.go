@@ -194,3 +194,35 @@ func TestSetAlias(t *testing.T) {
 		t.Error("9-character alias accepted")
 	}
 }
+
+func TestTones(t *testing.T) {
+	var m Mode
+	copy(m.Raw[7:], []byte{0x12, 0xc0, 0x06, 0x40}) // RSS: RX and TX TPL 103.5
+	if rx, tx, ok := m.Tones(); rx != 103.5 || tx != 103.5 || !ok {
+		t.Errorf("IRA MTP: %v %v %v", rx, tx, ok)
+	}
+	copy(m.Raw[7:], []byte{0x00, 0x00, 0x06, 0xd3}) // RSS: RX CSQ, TX TPL 94.8
+	if rx, tx, ok := m.Tones(); rx != 0 || tx != 94.8 || !ok {
+		t.Errorf("IRA BR: %v %v %v", rx, tx, ok)
+	}
+}
+
+func TestSetModeAlias(t *testing.T) {
+	img := benchImage(t)
+	c, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetModeAlias(0, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.Modes()[0]; m.AliasIndex != 2 || m.Alias != c.Aliases()[2] {
+		t.Errorf("mode 1 alias %d %q", m.AliasIndex, m.Alias)
+	}
+	if c.SetModeAlias(0, 99) == nil {
+		t.Error("alias 99 accepted")
+	}
+}

@@ -1,6 +1,6 @@
 # Notes for agents
 
-- Goal and status: README.md. Formats found so far: docs/ARCHIVE.md. Next steps: docs/ROADMAP.md. RSS screens to duplicate: docs/RSS-UI.md.
+- Goal and status: README.md. Formats found so far: docs/ARCHIVE.md. Next steps: docs/ROADMAP.md. RSS screens to duplicate: docs/RSS-UI.md. Radio link notes (unconfirmed): docs/PROTOCOL.md.
 - Go standard library only. Run `make check` before pushing.
 - Never commit Motorola's files (RSS, its DLL/EXE/HLP, VM images) or a radio's
   archive: they carry serial numbers. Tests that need real archives read them

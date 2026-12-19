@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mrss: Radius M1225</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #d8d8d2;
+    --accent: #1f5fa8; --accent-ink: #ffffff; --changed: #b25e00; --bad: #b3261e; --good: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1b1a; --panel: #242423; --ink: #ececea; --muted: #a0a09a; --line: #3a3a38;
+      --accent: #6aa5ec; --accent-ink: #10213a; --changed: #f0a24a; --bad: #f2867e; --good: #81c784; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  header .info { color: var(--muted); font-size: 13px; }
+  header .spacer { flex: 1; }
+  button, input, select { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text] { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 4px 6px; }
+  input.freq { width: 9em; font-variant-numeric: tabular-nums; }
+  input.bad { border-color: var(--bad); }
+  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 16px; max-width: 1100px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+  #modes { list-style: none; margin: 0; padding: 4px 0; max-height: 70vh; overflow: auto; outline: none; }
+  #modes li { display: grid; grid-template-columns: 2em 6.5em 1fr; gap: 4px; padding: 3px 10px; cursor: pointer;
+    font-variant-numeric: tabular-nums; }
+  #modes li .f { color: var(--muted); }
+  #modes li.sel { background: var(--accent); color: var(--accent-ink); }
+  #modes li.sel .f { color: inherit; }
+  #modes li.changed .n::after { content: "*"; color: var(--changed); }
+  #modes li.sel.changed .n::after { color: inherit; }
+  form { padding: 14px 16px; }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; padding: 8px 12px 12px; }
+  legend { color: var(--muted); padding: 0 4px; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+  .row label.k { width: 8em; color: var(--muted); }
+  .rxtx { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: start; }
+  .copy { margin-top: 38px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--muted); font-size: 12px; }
+  .ro { color: var(--muted); }
+  .raw { font: 12px ui-monospace, monospace; color: var(--muted); word-break: break-all; }
+  .msg { min-height: 1.4em; margin: 0 16px 8px; }
+  .msg.err { color: var(--bad); } .msg.ok { color: var(--good); } .msg.warn { color: var(--changed); }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+  #empty { padding: 40px; text-align: center; color: var(--muted); }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .changes { padding: 10px 16px; font-size: 13px; }
+  .changes ul { margin: 4px 0 0; padding-left: 18px; }
+  .warn { color: var(--changed); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Radius M1225</h1>
+  <span class="info" id="info">No archive open</span>
+  <span class="spacer"></span>
+  <label><button type="button" onclick="document.getElementById('file').click()">Open archive…</button>
+    <input type="file" id="file" hidden></label>
+  <button type="button" id="revert" disabled>Undo all changes</button>
+  <input type="text" id="saveName" placeholder="MNEW" size="9" maxlength="8" title="RSS lists archives named M plus up to 7 letters or digits">
+  <button type="button" id="save" class="primary" disabled>Save</button>
+  <button type="button" id="download" disabled>Download</button>
+</header>
+<div class="msg" id="msg"></div>
+<div id="empty" class="panel" style="margin:16px">Open an RSS archive (a 700-byte file such as MM-RADIO) to see its modes.<br>
+  The file you open is never changed: Save writes a new file beside it.</div>
+<main id="main" hidden>
+  <div class="panel">
+    <ul id="modes" tabindex="0" aria-label="Modes"></ul>
+  </div>
+  <div>
+    <div class="panel">
+      <form id="form" autocomplete="off">
+        <div class="row" style="justify-content:space-between">
+          <strong id="title">Mode</strong>
+          <span class="ro" id="split"></span>
+        </div>
+        <fieldset>
+          <legend>Display</legend>
+          <div class="row"><label class="k" for="alias">Alias</label>
+            <select id="alias"></select>
+            <input type="text" id="aliasName" maxlength="8" size="9" title="Rename this alias">
+          </div>
+          <p class="note" id="aliasNote"></p>
+        </fieldset>
+        <fieldset>
+          <legend>Channel spacing</legend>
+          <div class="row">
+            <label><input type="radio" name="sp" id="narrow"> 12.5 kHz</label>
+            <label><input type="radio" name="sp" id="wide"> 20/25/30 kHz</label>
+          </div>
+        </fieldset>
+        <div class="rxtx">
+          <fieldset>
+            <legend>RX</legend>
+            <div class="row"><label class="k" for="rx">Frequency</label><input type="text" class="freq" id="rx" inputmode="decimal"></div>
+            <div class="row"><span class="k ro">Squelch</span><span class="ro" id="rxSq"></span></div>
+          </fieldset>
+          <div class="copy"><button type="button" id="copy" title="Copy RX to TX">&rarr;</button>Copy</div>
+          <fieldset>
+            <legend>TX</legend>
+            <div class="row"><label class="k" for="tx">Frequency</label><input type="text" class="freq" id="tx" inputmode="decimal" placeholder="receive only"></div>
+            <div class="row"><span class="k ro">Squelch</span><span class="ro" id="txSq"></span></div>
+          </fieldset>
+        </div>
+        <p class="note">Squelch is shown, not edited: TPL tones are read from two modes RSS labelled; DPL is not decoded yet.
+          Change squelch in RSS. The radio is rated 150–174 MHz; frequencies must sit on a 2.5 or 6.25 kHz step.</p>
+        <div class="raw" id="raw"></div>
+        <div class="actions" style="margin-top:12px">
+          <button type="button" id="reset">Reset form</button>
+          <button type="submit" class="primary" id="apply">Apply</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel changes" id="changes" style="margin-top:16px" hidden></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let st = null, sel = 0;
+
+function say(text, kind) { const m = $("msg"); m.textContent = text || ""; m.className = "msg " + (kind || ""); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+function post(path, body) {
+  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+}
+
+function tone(t) { return t ? "TPL " + t.toFixed(1) : "CSQ"; }
+
+function render() {
+  const open = st && st.open;
+  $("main").hidden = !open; $("empty").hidden = open;
+  for (const id of ["revert", "save", "download"]) $(id).disabled = !open;
+  if (!open) return;
+  $("revert").disabled = !st.changed;
+  $("info").textContent = `${st.name} · serial ${st.serial} · ${st.model} · saved ${st.date}` + (st.comment ? ` · “${st.comment}”` : "");
+  const ul = $("modes"); ul.textContent = "";
+  st.modes.forEach((m, i) => {
+    const li = document.createElement("li");
+    li.className = (i === sel ? "sel " : "") + (m.changed ? "changed" : "");
+    li.innerHTML = `<span class="n"></span><span class="a"></span><span class="f"></span>`;
+    li.querySelector(".n").textContent = m.n;
+    li.querySelector(".a").textContent = m.alias || "(none)";
+    li.querySelector(".f").textContent = (m.rx ? (+m.rx).toFixed(4) : "-") + (m.narrow ? " N" : "");
+    li.onclick = () => choose(i);
+    ul.appendChild(li);
+  });
+  const a = $("alias"); a.textContent = "";
+  st.aliases.forEach((name, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}  ${name}`; a.appendChild(o); });
+  fill();
+  renderChanges();
+}
+
+function fill() {
+  const m = st.modes[sel];
+  $("title").textContent = `Mode ${m.n}`;
+  $("alias").value = m.aliasIndex;
+  $("aliasName").value = m.alias;
+  aliasNote();
+  $("narrow").checked = m.narrow; $("wide").checked = !m.narrow;
+  $("rx").value = m.rx; $("tx").value = m.tx;
+  $("rxSq").textContent = m.toneKnown ? tone(m.rxTone) : "not decoded";
+  $("txSq").textContent = m.toneKnown ? tone(m.txTone) : "not decoded";
+  $("raw").textContent = "record: " + m.raw;
+  splitNote();
+  for (const id of ["rx", "tx"]) $(id).classList.remove("bad");
+}
+
+function aliasNote() {
+  const i = +$("alias").value;
+  const users = st.modes.filter(m => m.aliasIndex === i).map(m => m.n);
+  $("aliasName").value = st.aliases[i];
+  $("aliasNote").textContent = users.length > 1 ? `Renaming alias ${i + 1} changes modes ${users.join(", ")}.` : "";
+}
+
+function splitNote() {
+  const rx = $("rx").value.trim(), tx = $("tx").value.trim();
+  $("split").textContent = !tx ? "receive only" : (+rx !== +tx ? `split ${(+tx - +rx >= 0 ? "+" : "")}${((+tx - +rx) * 1000).toFixed(1)} kHz` : "simplex");
+}
+
+function validFreq(v, blankOK) {
+  v = v.trim();
+  if (!v) return blankOK;
+  const f = Number(v);
+  return isFinite(f) && f >= 136 && f <= 174;
+}
+
+function choose(i) { if (i < 0 || i >= st.modes.length) return; sel = i; render(); $("modes").children[i].scrollIntoView({ block: "nearest" }); }
+
+function renderChanges() {
+  const box = $("changes");
+  if (!st.changed) { box.hidden = true; return; }
+  const lines = [];
+  st.modes.forEach(m => {
+    const o = m.was; if (!o) return;
+    const d = [];
+    if (o.alias !== m.alias) d.push(`alias ${o.alias} → ${m.alias}`);
+    if (o.rx !== m.rx) d.push(`RX ${o.rx} → ${m.rx}`);
+    if (o.tx !== m.tx) d.push(`TX ${o.tx || "none"} → ${m.tx || "none"}`);
+    if (o.narrow !== m.narrow) d.push(m.narrow ? "wide → 12.5 kHz" : "12.5 kHz → wide");
+    lines.push(`Mode ${m.n} ${m.alias}: ${d.join("; ") || "record changed"}`);
+  });
+  box.hidden = false;
+  box.innerHTML = "<strong>Changes not yet saved to a file</strong><ul></ul>";
+  for (const l of lines) { const li = document.createElement("li"); li.textContent = l; box.querySelector("ul").appendChild(li); }
+}
+
+async function load(state, fresh) {
+  st = state;
+  if (fresh || !st.open || sel >= st.modes.length) sel = 0;
+  render();
+}
+
+$("modes").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { choose(sel + 1); e.preventDefault(); }
+  if (e.key === "ArrowUp") { choose(sel - 1); e.preventDefault(); }
+  if (e.key === "Enter") { $("rx").focus(); e.preventDefault(); }
+});
+$("alias").onchange = aliasNote;
+$("copy").onclick = () => { $("tx").value = $("rx").value; splitNote(); };
+for (const id of ["rx", "tx"]) $(id).oninput = () => { $(id).classList.toggle("bad", !validFreq($(id).value, id === "tx")); splitNote(); };
+$("reset").onclick = fill;
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!validFreq($("rx").value, false) || !validFreq($("tx").value, true)) { say("Frequencies are in MHz, 136–174.", "err"); return; }
+  const m = st.modes[sel];
+  const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: +$("alias").value };
+  const name = $("aliasName").value.trim().toUpperCase();
+  if (name !== st.aliases[body.aliasIndex]) body.aliasName = name;
+  const low = [body.rx, body.tx].filter(v => v.trim() && +v < 150);
+  try {
+    await load(await post("/api/mode", body));
+    say(`Mode ${m.n} updated. Save to write a new archive.` + (low.length ? ` Note: RSS calls ${low.join(", ")} MHz out of range for this radio.` : ""), low.length ? "warn" : "ok");
+  }
+  catch (err) { say(err.message, "err"); }
+};
+
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f) return;
+  if (st && st.changed && !confirm("Discard the unsaved changes?")) return;
+  try {
+    await load(await api("/api/open?name=" + encodeURIComponent(f.name), { method: "POST", body: await f.arrayBuffer() }), true);
+    say(`Opened ${f.name}.`, "ok");
+  } catch (err) { say(err.message, "err"); }
+  $("file").value = "";
+};
+$("revert").onclick = async () => {
+  if (!confirm("Undo every change since the archive was opened?")) return;
+  try { await load(await post("/api/revert")); say("Back to the archive as opened.", "ok"); } catch (err) { say(err.message, "err"); }
+};
+$("save").onclick = async () => {
+  try { const r = await post("/api/save", { name: $("saveName").value.trim() }); say(`Saved ${r.path} at ${r.at}. Open it in RSS to check before programming the radio.`, "ok"); }
+  catch (err) { say(err.message, "err"); }
+};
+$("download").onclick = () => {
+  const n = $("saveName").value.trim();
+  if (!/^[Mm][A-Za-z0-9_-]{0,7}$/.test(n)) { say("Name the file M plus up to 7 letters or digits, as RSS lists only those.", "err"); return; }
+  location.href = "/api/download?name=" + encodeURIComponent(n);
+};
+window.addEventListener("beforeunload", e => { if (st && st.changed) e.preventDefault(); });
+
+api("/api/archive").then(load).catch(err => say(err.message, "err"));
+</script>
+</body>
+</html>

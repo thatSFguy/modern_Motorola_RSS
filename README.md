@@ -17,16 +17,24 @@ RSS's own archive files, so the two stay interchangeable.
 | RSS archive files: unscramble, rescramble, header checksum | **Done**: `archive/`. All 13 archives RSS saved on the bench decode, and re-encode byte for byte |
 | Codeplug: modes, RX/TX frequencies, aliases, block checks (M43 VHF) | **Done**: `codeplug/`. Every bench mode decodes to its known frequency; see docs/CODEPLUG.md |
 | Channel spacing per mode (12.5 vs 25 kHz) | **Done** (`mrss narrow`/`wide`); RSS 3.2 opens the edited archive and shows the change |
-| Squelch codes, power, buttons, the 0x5A block | Not decoded |
-| Serial protocol: read and write the radio | Not started. In 1225RSS.DLL: READRADIO, READCODEPLUGBLOCK, WRITERADIO |
-| Editing, then writing a radio | Not started |
+| Retune modes, rename and pick aliases (`mrss set`, `mrss alias`) | **Done**. The encoder reproduces every bench record byte for byte, and RSS 3.2 shows archives retuned by mrss with the frequencies set |
+| Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for alias, spacing and RX/TX frequency. Saves a new file and never overwrites |
+| Squelch | TPL tones are shown, inferred from two modes RSS labelled. DPL is not decoded. Neither can be edited yet |
+| Power, buttons, the 0x5A block | Not decoded |
+| Serial protocol: read and write the radio | Notes only; see docs/PROTOCOL.md. Program the radio from RSS for now |
 
 ## Try it
 
     make build
     ./mrss info  MM-RADIO
     ./mrss show  MM-RADIO
-    ./mrss narrow MM-RADIO MM-NARROW 11 12 13   # by number or alias
+    ./mrss narrow MM-RADIO MNARROW 11 12 13   # by number or alias
+    ./mrss set MM-RADIO MRETUNE 6 151.82       # RX and TX; add a second MHz for split
+    ./mrss alias MM-RADIO MRENAME 6 MURS1A
+    ./mrss ui MM-RADIO                         # then open http://127.0.0.1:8225/
+
+Name the files you save M plus up to 7 letters or digits, because RSS's
+Read Archive dialog lists only those.
 
 Until this tool talks to radios, the loop is: read the radio in RSS and
 save an archive; edit it with mrss; open the result in RSS, check it,

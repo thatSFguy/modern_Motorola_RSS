@@ -20,13 +20,14 @@ const usage = `usage:
                                  (MODE is a number from show, or an alias)
   mrss set ARCHIVE OUT MODE RX [TX]   retune a mode (MHz; TX defaults to RX, 0 = receive only)
   mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
+  mrss ui [-addr 127.0.0.1:8225] [ARCHIVE]   edit in a browser, modelled on RSS's Mode screen
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)
 `
 
 func main() {
-	if len(os.Args) < 3 {
+	if len(os.Args) < 2 || (len(os.Args) < 3 && os.Args[1] != "ui") {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
@@ -45,6 +46,8 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "ui":
+		err = ui(args)
 	case "dump":
 		err = dump(args)
 	case "decrypt":
@@ -163,7 +166,7 @@ func show(args []string) error {
 			sp = "12.5 kHz"
 		}
 		note := ""
-		if m.TX != m.RX {
+		if m.TX != 0 && m.TX != m.RX {
 			note = "  (split)"
 		}
 		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  % x%s\n", m.Index+1, m.Alias, mhz(m.RX), mhz(m.TX), sp, m.Raw[7:], note)

@@ -28,7 +28,7 @@ archive's key and header checksum.
 | 0 | 0x40 + alias index | Matches in both bench radios |
 | 1–3 | Receive synthesizer word: the LO, 44.85 MHz above the receive frequency | DLL decoder; all 30 bench modes decode to their known frequencies |
 | 4–6 | Transmit synthesizer word | Same |
-| 7–10 | Squelch codes (0 = carrier squelch) | Inferred: non-zero only on repeater modes |
+| 7–10 | Squelch: bytes 7–8 RX, 9–10 TX, big-endian; 0 = carrier squelch. TPL word = 496800/tone (RX), 165600/tone (TX) | TPL: two samples checked in RSS (103.5 both ways; TX 94.8). DPL not decoded |
 | 11 | 0x80/0x81/0x83 | Not decoded |
 | 12 | 0x40 seen on one split mode, 0x80 on narrow modes of one radio (perhaps X-Pand) | Not decoded |
 | 13 | **0x08 = 12.5 kHz channel spacing** | Confirmed in RSS, see below |
