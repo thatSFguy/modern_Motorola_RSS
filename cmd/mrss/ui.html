@@ -27,7 +27,17 @@
   input[type=text] { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 4px 6px; }
   input.freq { width: 9em; font-variant-numeric: tabular-nums; }
   input.bad { border-color: var(--bad); }
-  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; padding: 16px; max-width: 1100px; }
+  main { padding: 12px 16px 16px; max-width: 1100px; }
+  main .grid { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+  #tabWide { max-width: 800px; }
+  main section[hidden] { display: none; }
+  #changes { margin-top: 16px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs [role=tab] { border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; background: transparent;
+    padding: 8px 18px; margin-bottom: -1px; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .tabs [role=tab][aria-selected=true] { background: var(--panel); border-color: var(--line); color: inherit; font-weight: 600; }
+  .tabs [role=tab]:hover { color: inherit; }
+  .tabs .dot { color: var(--changed); font-weight: bold; }
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   #modes { list-style: none; margin: 0; padding: 4px 0; max-height: 70vh; overflow: auto; outline: none; }
   #modes li { display: grid; grid-template-columns: 2em 6.5em 1fr; gap: 4px; padding: 3px 10px; cursor: pointer;
@@ -105,6 +115,11 @@
 <div id="empty" class="panel" style="margin:16px">Read the radio, or open an RSS archive (a 700-byte file such as MM-RADIO), to see its modes.<br>
   The file you open is never changed: Save writes a new file beside it.</div>
 <main id="main" hidden>
+  <div class="tabs" role="tablist" aria-label="Codeplug sections">
+    <button type="button" role="tab" id="tabBtnChannels" aria-controls="tabChannels" aria-selected="true">Channels <span class="dot" id="dotChannels" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
+  </div>
+  <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
   <div class="panel">
     <ul id="modes" tabindex="0" aria-label="Modes"></ul>
   </div>
@@ -152,7 +167,10 @@
         </div>
       </form>
     </div>
-    <div class="panel" style="margin-top:16px">
+  </div>
+  </section>
+  <section id="tabWide" role="tabpanel" aria-labelledby="tabBtnWide" hidden>
+    <div class="panel">
       <form id="rwForm" autocomplete="off">
         <h2 style="font-size:15px;margin:0 0 10px">Radio wide <span class="note">(RSS F2)</span></h2>
         <fieldset>
@@ -202,8 +220,8 @@
         </div>
       </form>
     </div>
-    <div class="panel changes" id="changes" style="margin-top:16px" hidden></div>
-  </div>
+  </section>
+  <div class="panel changes" id="changes" hidden></div>
 </main>
 <div id="jobBox" hidden role="dialog" aria-modal="true" aria-labelledby="jobTitle">
   <div class="panel">
@@ -308,6 +326,8 @@ function choose(i) { if (i < 0 || i >= st.modes.length) return; sel = i; render(
 
 function renderChanges() {
   const box = $("changes");
+  $("dotWide").hidden = !(st.wideChanges || []).length;
+  $("dotChannels").hidden = !st.modes.some(m => m.was);
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
   for (const c of st.wideChanges || []) lines.push(c.replaceAll("->", "→"));
@@ -507,6 +527,28 @@ $("jobClose").onclick = () => { $("jobBox").hidden = true; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("jobClose").hidden) $("jobBox").hidden = true; });
 
 
+// ---- Tabs: Channels and Radio wide ----
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"]];
+function showTab(btnId, focus) {
+  for (const [b, p] of TABS) {
+    const on = b === btnId;
+    $(b).setAttribute("aria-selected", on); $(b).tabIndex = on ? 0 : -1; $(p).hidden = !on;
+  }
+  closeTip();
+  localStorage.setItem("mrss.tab", btnId);
+  if (focus) $(btnId).focus();
+}
+for (const [b] of TABS) {
+  $(b).onclick = () => showTab(b);
+  $(b).addEventListener("keydown", e => {
+    const i = TABS.findIndex(t => t[0] === b);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (j === undefined) return;
+    e.preventDefault();
+    showTab(TABS[(j + TABS.length) % TABS.length][0], true);
+  });
+}
+
 // ---- Info icons: what each element does ----
 // Wording follows RSS 3.2's own help file where it has an entry.
 const BUTTONS_HELP = [
@@ -581,6 +623,9 @@ document.addEventListener("click", e => { if (tipFor && !tip.contains(e.target))
 document.addEventListener("keydown", e => { if (e.key === "Escape" && tipFor) { const b = tipFor; closeTip(); b.focus(); } });
 window.addEventListener("resize", closeTip);
 
+if (location.hash === "#wide") showTab("tabBtnWide");
+else if (location.hash === "#channels") showTab("tabBtnChannels");
+else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});
 api("/api/archive").then(load).catch(err => say(err.message, "err"));
