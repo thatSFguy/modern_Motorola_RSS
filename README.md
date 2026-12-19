@@ -1,19 +1,131 @@
 # Modern Motorola RSS
 
-A modern, cross-platform replacement for Motorola's **Radius 1225 Series
-Radio Service Software** (RSS 3.2, 2000). That is the 16-bit Windows program
-that programs the M1225 mobile, the P1225 portable and the R1225 repeater.
-Today it only runs in a Windows 98 VM, such as 86Box with the serial port
-passed through.
+**mrss** reads, edits and writes the Motorola **Radius M1225** VHF mobile
+radio, from a browser page on Windows, macOS or Linux. It replaces
+Motorola's Radius 1225 Series Radio Service Software (RSS 3.2, 2000), a
+16-bit Windows program that today only runs in a Windows 98 virtual machine.
+
+- **One file, no installer.** Download, run, and the page opens in your browser.
+- **Fast.** A read takes about 5 seconds and a write about 16, where RSS takes 41 and 186.
+- **Safe by default.** Every write first reads the radio and saves a backup,
+  refuses another radio's file, lists exactly what will change and asks,
+  then reads the radio back to check.
+- **Compatible with RSS.** It opens and saves RSS's own archive files, so
+  the two can be used side by side.
+- **Explains itself.** Every control has an ⓘ that says what it does.
+
+![The Channels tab: the radio's modes on the left, the selected mode's settings on the right](docs/img/channels.png)
 
 **Supported radio:** the Radius **M1225 mobile**, VHF 150–174 MHz (model
 M43…; tested on an M43DGC90J2AA). RSS 1225 also covers the P1225
 portable, the R1225 repeater and UHF M1225s; mrss does not support those
 yet and refuses their archives.
 
-The goal is one Go program, standard library only, that reads a radio,
-shows and edits its channels and options, writes it back, and opens and saves
-RSS's own archive files, so the two stay interchangeable.
+## Quickstart
+
+### 1. What you need
+
+- A Radius M1225 VHF mobile (model number on the label starts with M43).
+- A programming cable to the radio's front microphone jack, and a USB-serial
+  adapter. Either a **RIB-less cable** (one with the level converter built in,
+  as most current Motorola multi-cables are), or the old **RIB box**, its
+  power supply and an RS-232 cable. If the adapter needs a driver (Prolific,
+  FTDI, Belkin…), install it first: get it from the chip maker's site or
+  Windows Update, not a download site.
+- The radio powered on, with the cable plugged in.
+
+### 2. Download mrss
+
+From this repo's [Releases](../../releases/latest) page, take the file for
+your computer (the repo is private: you need to have been invited to see it):
+
+| Computer | File | Then |
+|---|---|---|
+| Windows (most PCs) | `mrss-windows-x64.zip` | Unzip, double-click `mrss.exe`. If Windows SmartScreen says it doesn't know the app, choose **More info → Run anyway** (mrss is not code-signed) |
+| Mac with Apple silicon (M1 and later) | `mrss-macos-apple-silicon.tar.gz` | See below |
+| Intel Mac | `mrss-macos-intel.tar.gz` | See below |
+| Linux PC | `mrss-linux-x64.tar.gz` | See below |
+| Raspberry Pi | `mrss-linux-arm64.tar.gz` (64-bit OS) or `mrss-linux-armv6.tar.gz` (32-bit, Pi Zero) | See below |
+
+On macOS and Linux, in a terminal, in the folder you downloaded to:
+
+    tar xzf mrss-*.tar.gz
+    xattr -d com.apple.quarantine mrss    # macOS only: allow an unsigned download
+    sudo usermod -aG dialout $USER        # Linux only, once: then log out and in
+    ./mrss
+
+mrss keeps its files (reads, backups, saved edits) in the folder it is run
+from, so give it a folder of its own.
+
+### 3. Read the radio
+
+The page opens at <http://127.0.0.1:8225/>. If it doesn't, open that
+address yourself. Pick the cable's **Port** (COM3 on Windows,
+/dev/ttyUSB0 on Linux, /dev/cu.usbserial… on a Mac; ↻ looks again after
+plugging in), then press **Read radio**.
+
+The read is saved as a file named `MR` plus the time (for example
+`MR165320`). **Keep the first one: it is your backup** of the radio as it was.
+
+### 4. Make changes
+
+Use the tabs: **Channels** (frequencies, names, bandwidth, squelch tones,
+per-channel options), **Radio wide** (buttons, time-out timer, display),
+**Accessories** (the rear connector), **Phone list**, **Signalling** and
+**Scan**. Press **Apply** on a form to keep its changes; a dot on the tab
+shows it has changes not yet written. Not sure what a control does? Press
+its ⓘ.
+
+![An info popup explaining channel spacing](docs/img/info.png)
+
+**Save** keeps the edits as a file without touching the radio;
+**Undo all changes** goes back to what was read.
+
+### 5. Write to the radio
+
+Press **Write to radio…**. mrss reads the radio again and saves that as a
+backup (`MB…`), checks it is the same radio, and shows the list of changes:
+
+![The write dialog, listing the one change: time-out timer 60 s to 15 s](docs/img/write-confirm.png)
+
+Press **Write to radio** to go ahead. Don't unplug the cable or turn the
+radio off during the write (about 20 seconds). mrss then reads the radio
+back and compares:
+
+![Written and read back: the radio matches](docs/img/write-done.png)
+
+If anything ever goes wrong, open the backup with **Open archive…** and
+write it back.
+
+### Try it without a radio
+
+`mrss ui -sim FILE` opens an archive with a simulated radio on the port
+list, so the whole read and write flow can be tried at a desk.
+
+### Programming from a Raspberry Pi
+
+On a Pi with no screen, start mrss there and reach it through an SSH tunnel
+from your PC (mrss only answers on the Pi's own address, on purpose):
+
+    ssh -L 8225:127.0.0.1:8225 pi@yourpi.local
+    mkdir -p ~/radio && cd ~/radio && mrss ui -open=false
+
+then open <http://127.0.0.1:8225/> on the PC. On a Plexport node, stop
+Plexport first so the two don't share the radio; its QUICKSTART has the steps.
+
+### Building from source
+
+With Go installed (standard library only, no other downloads):
+
+    git clone https://github.com/thatSFguy/modern_Motorola_RSS
+    cd modern_Motorola_RSS && make build && ./mrss
+
+## The screens
+
+| | |
+|---|---|
+| ![Radio wide tab](docs/img/wide.png) **Radio wide**: option buttons, time-out timer, display colour, power-up mode | ![Accessories tab](docs/img/accessories.png) **Accessories**: the rear connector's audio and programmable pins |
+| ![Scan tab](docs/img/scan.png) **Scan**: scan list, talkback, hang time, priority | ![Channels tab](docs/img/channels.png) **Channels**: add, copy and delete modes; frequency, spacing, squelch |
 
 ## Status
 
@@ -31,8 +143,19 @@ RSS's own archive files, so the two stay interchangeable.
 | Phone List (F7): up to 9 numbers to dial, and what the display shows for each (`mrss phones`) | **Done**, in the UI too (Phone list tab): 14 RSS 3.2 saves reproduced byte for byte. Dialling needs a DTMF/Phone signalling system (option board) |
 | Signalling (F6): DTMF/PHONE systems (access/deaccess codes, sidetone, tone timing) and each mode's Phone Sys (`mrss signalling`, `mrss phonesys`) | **Done**, in the UI too (Signalling tab, Phone Sys on each mode): 12 RSS 3.2 saves reproduced byte for byte. Like RSS, edits the systems a codeplug has and cannot add one; DCII and Generic need an option board |
 | Scan (F8): scan list, talkback, tones, hang time, single/dual priority (`mrss scan`) | **Done**, in the UI too (Scan tab): 19 archives RSS 3.2 saved, one setting changed in each, are reproduced byte for byte |
+| Runs on | Windows, Linux (also a Raspberry Pi) and macOS: one file, no installer. Read and write tested on Windows and Linux; the macOS build is new and not yet tried with a radio |
 | Read a radio (`mrss read PORT OUT`) | **Done** on Linux and Windows (COM27, 2026-12-19). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
 | Write a radio (`mrss write PORT ARCHIVE`) | **Done** on Linux and Windows. Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
+
+**Checked on a real radio** (an M43DGC90J2AA on the bench): reading,
+writing the time-out timer (15 → 60 → 15 s, identical to RSS's own write
+after), and the External Accessories settings, written from the UI.
+Everything else is proven against files saved by RSS 3.2, not yet by
+writing it to a radio: a new mode, squelch tones and the scan list are the
+next to try. **Not covered on purpose:** tuning and alignment (keep those in
+RSS: a mistake takes the radio off frequency). **Not possible yet:** option
+board features (DCII, Generic signalling, adding phone systems), as no board
+was available to decode them.
 
 ## Speed: mrss against RSS
 
@@ -52,9 +175,11 @@ frame, which needs about 0.05 s on the wire (whether that is RSS or the
 emulated Windows 98 is not known). mrss stays at 9600 and sends each frame
 as soon as the radio acknowledges the last.
 
-## Try it
+## Command line
 
-    make build
+Every screen can also be edited from the command line, for scripts
+(`mrss help` lists the commands):
+
     ./mrss info  MM-RADIO
     ./mrss show  MM-RADIO
     ./mrss narrow MM-RADIO MNARROW 11 12 13   # by number or alias

@@ -1,0 +1,54 @@
+# Runs only when a version tag is pushed (git tag v0.2.0 && git push origin v0.2.0):
+# make check, then build mrss for Windows, macOS and Linux and publish
+# them as a GitHub release. Day-to-day checks stay local (make check).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: make check
+        run: make check
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          mkdir dist
+          build() { # os arch name [goarm]
+            dir=$(mktemp -d)
+            exe=mrss; [ "$1" = windows ] && exe=mrss.exe
+            GOOS=$1 GOARCH=$2 GOARM=${4:-} CGO_ENABLED=0 \
+              go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o "$dir/$exe" ./cmd/mrss
+            cp README.md "$dir/"
+            if [ "$1" = windows ]; then
+              (cd "$dir" && zip -q "$OLDPWD/dist/mrss-$3.zip" "$exe" README.md)
+            else
+              tar -C "$dir" -czf "dist/mrss-$3.tar.gz" "$exe" README.md
+            fi
+          }
+          build windows amd64 windows-x64
+          build windows arm64 windows-arm64
+          build darwin  arm64 macos-apple-silicon
+          build darwin  amd64 macos-intel
+          build linux   amd64 linux-x64
+          build linux   arm64 linux-arm64
+          build linux   arm   linux-armv6 6
+          (cd dist && sha256sum * > SHA256SUMS)
+          ls -l dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --title "mrss $TAG" --generate-notes

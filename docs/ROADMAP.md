@@ -15,7 +15,11 @@ Display Type, squelch TPL/DPL/INV.DPL, TX inhibit / busy lockout, X-Pand,
 power, Local/Distance), the Scan screen, External Accessories, the
 Phone List and Signalling (DTMF/PHONE systems, Phone Sys). Every RSS
 screen that works without an option board is covered. Read and write work on Linux
-and Windows. The UI opens the browser on start.
+and Windows. The UI opens the browser on start, and starts with no
+arguments (double-click). Releases: pushing a v* tag runs
+.github/workflows/release.yml, which builds Windows, macOS and Linux
+binaries and publishes them; macOS serial (radio/port_darwin.go) builds but
+has not been tried on a Mac.
 
 ## Next
 

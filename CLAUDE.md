@@ -8,3 +8,4 @@
 - Never write to a radio without first reading it and saving that read as an
   archive RSS can open. A bad codeplug write can leave the radio needing RSS
   to recover.
+- Releases: push a `v*` tag; .github/workflows/release.yml builds Windows, macOS and Linux binaries and publishes them. No CI on ordinary pushes.
