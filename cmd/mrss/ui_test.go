@@ -294,6 +294,7 @@ func TestUIModeOps(t *testing.T) {
 	mux.HandleFunc("POST /api/modeop", ses.modeOp)
 	mux.HandleFunc("POST /api/scan", ses.setScan)
 	mux.HandleFunc("POST /api/accessories", ses.setAcc)
+	mux.HandleFunc("POST /api/phones", ses.setPhones)
 	h := localOnly(mux)
 
 	code, v := do(t, h, "POST", "/api/modeop", `{"op":"add"}`)
@@ -362,5 +363,18 @@ func TestUIModeOps(t *testing.T) {
 	}
 	if code, _ := do(t, h, "POST", "/api/accessories", `{"type":"General I/O","powerUpDelay":2.5,"pins":[]}`); code != 400 {
 		t.Error("accessories without pins accepted")
+	}
+
+	// Phone list: two entries, then none.
+	code, v = do(t, h, "POST", "/api/phones", `[{"number":"5551234","show":"Phone Entry"},{"number":"*12#","show":"Phone Num"}]`)
+	if code != 200 || len(v["phones"].([]any)) != 2 || !strings.Contains(fmt.Sprint(v["phoneChanges"]), "*12# (shows Phone Num)") {
+		t.Fatalf("phones: %d %v", code, v)
+	}
+	if code, _ := do(t, h, "POST", "/api/phones", `[{"number":"12a","show":"Phone Entry"}]`); code != 400 {
+		t.Error("a phone number with a letter accepted")
+	}
+	code, v = do(t, h, "POST", "/api/phones", `[]`)
+	if code != 200 || len(v["phones"].([]any)) != 0 {
+		t.Fatalf("no phones: %d %v", code, v)
 	}
 }

@@ -27,7 +27,8 @@ Established from all 46 archives on the bench and 9 RSS 3.2 saves of the
 Mode screen's Add, Delete, Copy and Display Type (see `TestModesMatchRSS`).
 
 The blocks follow each other from 0x6C in this order: modes (0x2F), the
-optional 0x5A block, aliases (0x5E), then the optional talkaround table.
+optional 0x5A block, the optional phone list (0x40), aliases (0x5E), then
+the optional talkaround table.
 The radio-wide area points at them with big-endian radio addresses
 (codeplug offset + 0x2D80):
 
@@ -36,7 +37,8 @@ The radio-wide area points at them with big-endian radio addresses
 | 0x5C–0x5D | End of the used space (codeplug offset) |
 | 0x5F–0x60 | Modes block (always 0x2DEC, i.e. 0x6C) |
 | 0x61–0x62 | The 0x5A block, 0 when there is none |
-| 0x63–0x66 | 0 in every archive so far |
+| 0x63–0x64 | Phone list block (0x40), 0 when there is none |
+| 0x65–0x66 | 0 in every archive so far |
 | 0x67–0x68 | Alias block |
 | 0x69–0x6A | Talkaround table, 0 when Talkaround is off |
 
@@ -83,6 +85,23 @@ with Motorola's codes) was read off RSS's Squelch Code list; the 84 DPL
 codes are a table in 1225RSS.DLL. Power and Local/Distance are greyed in
 RSS when an option button sets them; mrss refuses to change them then.
 Signalling and Phone systems need an option board and are not decoded.
+
+### Phone List (F7)
+
+From RSS 3.2 saves on 2026-12-19 (MPH3, MPA–MPF, MPN–MPN4, MPS, MPB2,
+MP0, MPMAX, all reproduced byte for byte). A block of type 0x40 before the
+aliases, slot 0x63 pointing at it, 10 bytes an entry, at most 9 entries:
+
+| Byte | What |
+|---|---|
+| 0 | Display: 0x00+n shows "phone entry n", 0xC0+n the number, 0x40+a alias a of the table (from 0). n counts from 1; deleting an entry renumbers those after it |
+| 1 | Number of digits, 1–16 |
+| 2–9 | Digits, two a byte, high nibble first: 1–9, 0xA for 0, 0xB for *, 0xC for #; 0xF pads the last byte, 0xFF the rest |
+
+RSS's Add makes 0123456789 shown as its entry number. Deleting the last
+entry removes the block and zeroes the slot. RSS warns, on close and on
+save, that the list does nothing without a Phone Repertoire option button
+and a DTMF/Phone signalling system on the mode; it keeps the list anyway.
 
 ### External Accessories (F4)
 

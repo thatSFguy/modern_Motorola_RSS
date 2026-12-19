@@ -127,6 +127,7 @@
     <button type="button" role="tab" id="tabBtnChannels" aria-controls="tabChannels" aria-selected="true">Channels <span class="dot" id="dotChannels" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnAcc" aria-controls="tabAcc" aria-selected="false" tabindex="-1">Accessories <span class="dot" id="dotAcc" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnPhone" aria-controls="tabPhone" aria-selected="false" tabindex="-1">Phone list <span class="dot" id="dotPhone" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnScan" aria-controls="tabScan" aria-selected="false" tabindex="-1">Scan <span class="dot" id="dotScan" hidden title="changed">•</span></button>
   </div>
   <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
@@ -285,6 +286,22 @@
       </form>
     </div>
   </section>
+  <section id="tabPhone" role="tabpanel" aria-labelledby="tabBtnPhone" hidden>
+    <div class="panel">
+      <form id="phForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px" id="phHead">Phone list <span class="note">(RSS F7)</span></h2>
+        <p class="note">The radio dials these only with a Phone Repertoire option button and a DTMF/Phone
+          signalling system on the mode. RSS warns when either is missing; it keeps the list anyway.</p>
+        <table class="pins"><thead><tr><th>No.</th><th>Phone number</th><th id="phShowHead">Display shows</th><th>Alias</th><th></th></tr></thead>
+          <tbody id="phRows"></tbody></table>
+        <div class="listbar"><button type="button" id="phAdd">Add</button> <span class="note" id="phCount"></span></div>
+        <div class="actions">
+          <button type="button" id="phReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </section>
   <section id="tabScan" role="tabpanel" aria-labelledby="tabBtnScan" hidden>
     <div class="panel">
       <form id="scForm" autocomplete="off">
@@ -416,6 +433,7 @@ function render() {
   fillWide();
   fillScan();
   fillAcc();
+  fillPhones(st.phones);
   renderChanges();
 }
 
@@ -482,10 +500,11 @@ function renderChanges() {
   $("dotWide").hidden = !(st.wideChanges || []).length;
   $("dotScan").hidden = !(st.scanChanges || []).length;
   $("dotAcc").hidden = !(st.accChanges || []).length;
+  $("dotPhone").hidden = !(st.phoneChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.phoneChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -680,6 +699,44 @@ $("acForm").onsubmit = async e => {
   } catch (err) { say(err.message, "err"); }
 };
 
+// ---- Phone list (RSS F7) ----
+function phoneRow(p, i) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${i + 1}</td><td><input class="num" maxlength="16" pattern="[0-9*#]{1,16}" style="width:12em" aria-label="Phone ${i + 1} number"></td>` +
+    `<td><select class="show" aria-label="Phone ${i + 1} display"></select></td><td><select class="al" aria-label="Phone ${i + 1} alias"></select></td>` +
+    `<td><button type="button" class="del">Delete</button></td>`;
+  tr.querySelector(".num").value = p.number;
+  options(tr.querySelector(".show"), st.choices.phoneShows, p.show);
+  const al = tr.querySelector(".al");
+  st.aliases.forEach((a, k) => { const o = document.createElement("option"); o.value = k; o.textContent = a.trim(); al.appendChild(o); });
+  al.value = p.show === "Alias" ? p.alias : Math.min(i + 1, st.aliases.length - 1);
+  const sync = () => { al.disabled = tr.querySelector(".show").value !== "Alias"; };
+  tr.querySelector(".show").onchange = sync; sync();
+  tr.querySelector(".del").onclick = () => { const l = readPhones(); l.splice(i, 1); fillPhones(l); };
+  return tr;
+}
+function readPhones() {
+  return [...$("phRows").querySelectorAll("tr")].map(tr => ({
+    number: tr.querySelector(".num").value.trim(), show: tr.querySelector(".show").value,
+    alias: tr.querySelector(".show").value === "Alias" ? Number(tr.querySelector(".al").value) : 0 }));
+}
+function fillPhones(list) {
+  const tb = $("phRows"); tb.textContent = "";
+  list.forEach((p, i) => tb.appendChild(phoneRow(p, i)));
+  $("phCount").textContent = `${list.length} of ${st.maxPhones}`;
+  $("phAdd").disabled = list.length >= st.maxPhones;
+}
+// RSS's Add makes 0123456789, shown as "phone entry n".
+$("phAdd").onclick = () => { const l = readPhones(); l.push({ number: "0123456789", show: "Phone Entry", alias: 0 }); fillPhones(l); };
+$("phReset").onclick = () => fillPhones(st.phones);
+$("phForm").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await load(await post("/api/phones", readPhones()));
+    say("Phone list updated. Save, or Write to radio.", "ok");
+  } catch (err) { say(err.message, "err"); }
+};
+
 // ---- Scan (RSS F8) ----
 function fillScan() {
   const sc = st.scan;
@@ -818,7 +875,7 @@ $("copyMode").onclick = () => {
 };
 
 // ---- Tabs: Channels and Radio wide ----
-const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnScan", "tabScan"]];
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnPhone", "tabPhone"], ["tabBtnScan", "tabScan"]];
 function showTab(btnId, focus) {
   for (const [b, p] of TABS) {
     const on = b === btnId;
@@ -847,6 +904,9 @@ const BUTTONS_HELP = [
   "Volume Set: hold to open the speaker and set the volume. Mon/VolSet: press to monitor (hear everything on the channel, tone or not); hold for volume set. Hi/Low Power: toggles high and low power (about 45 W and 25 W on a VHF mobile) and overrides each mode's power setting. Phone Repertoire: the phone dial list, for phone interconnect. LCD BackLight: toggles the display light.",
 ];
 const INFO = [
+  ["#phHead", ["Numbers the radio can dial as DTMF from its phone list (repertoire), up to 16 digits each: 0–9, * and #.",
+    "Using it needs a Phone Repertoire option button (Radio wide tab) and a DTMF/Phone signalling system on the mode, which needs an option board; without them the list is stored but unused."]],
+  ["#phShowHead", ["What the display shows while you pick the entry: its entry number, the number itself, or one of the alias names. An alias a phone entry shows stays in the alias table."]],
   ["#openBtn", ["Open an RSS archive (a 700-byte file named M…). The file is never changed: edits stay in this page until you Save."]],
   ["#revert", ["Throw away every edit and go back to the archive as opened, or as last read from or written to the radio."]],
   ["#saveName", ["The name Save and Download use. RSS's file dialog only lists names of M plus up to 7 letters or digits."]],
@@ -943,6 +1003,7 @@ if (location.hash === "#wide") showTab("tabBtnWide");
 else if (location.hash === "#channels") showTab("tabBtnChannels");
 else if (location.hash === "#scan") showTab("tabBtnScan");
 else if (location.hash === "#accessories") showTab("tabBtnAcc");
+else if (location.hash === "#phones") showTab("tabBtnPhone");
 else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});

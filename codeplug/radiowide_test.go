@@ -47,7 +47,8 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 			"ME1", "ME2", "ME3", "ME4", "ME5", "ME6", "ME7", "MY8", "MY9",
 			"MX01", "MX02", "MX03", "MX04", "MX05", "MX06", "MX07", "MX08", "MX09", "MX10", "MX11",
 			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21",
-			"MCUST", "MZ1", "MZ2", "MZ3":
+			"MCUST", "MZ1", "MZ2", "MZ3",
+			"MPH3", "MPA", "MPB", "MPD", "MPE", "MPF", "MPG", "MPN", "MPN2", "MPN3", "MPN4", "MPS", "MPB2", "MP0", "MPMAX":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -280,6 +281,37 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MY8", "MZ1", acc(func(a *codeplug.Accessories) { a.Type = "General I/O" })},
 		{"MCUST", "MZ2", acc(func(a *codeplug.Accessories) { a.Type = "Remote" })},
 		{"MCUST", "MZ3", acc(func(a *codeplug.Accessories) {})},
+	}...)
+	// Phone list (F7). RSS's Add makes 0123456789, shown as Phone Entry.
+	ph := func(f func([]codeplug.Phone) []codeplug.Phone) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error { return c.SetPhones(f(c.Phones())) }
+	}
+	set := func(i int, f func(*codeplug.Phone)) func(*codeplug.Codeplug) error {
+		return ph(func(l []codeplug.Phone) []codeplug.Phone { f(&l[i]); return l })
+	}
+	def := codeplug.Phone{Number: "0123456789", Show: "Phone Entry"}
+	cases = append(cases, []struct {
+		base, want string
+		do         func(*codeplug.Codeplug) error
+	}{
+		{"MREAD", "MPH3", ph(func([]codeplug.Phone) []codeplug.Phone { return []codeplug.Phone{def, def, def} })},
+		{"MPH3", "MP0", ph(func([]codeplug.Phone) []codeplug.Phone { return nil })},
+		{"MPH3", "MPA", set(0, func(p *codeplug.Phone) { p.Number = "5551234" })},
+		{"MPH3", "MPD", set(0, func(p *codeplug.Phone) { p.Number = "12" })},
+		{"MPH3", "MPS", set(0, func(p *codeplug.Phone) { p.Number = "*12#" })},
+		{"MPH3", "MPF", set(0, func(p *codeplug.Phone) { p.Number = "1234567890123456" })},
+		{"MPH3", "MPN", set(0, func(p *codeplug.Phone) { p.Show, p.Alias = "Alias", 1 })},
+		{"MPH3", "MPB2", set(0, func(p *codeplug.Phone) { p.Show, p.Alias = "Alias", 0 })},
+		{"MPH3", "MPN3", set(0, func(p *codeplug.Phone) { p.Show = "Phone Num" })},
+		{"MPH3", "MPN4", set(1, func(p *codeplug.Phone) { p.Show = "Phone Num" })},
+		{"MPH3", "MPE", ph(func(l []codeplug.Phone) []codeplug.Phone { return l[:2] })},
+		{"MREAD", "MPMAX", ph(func([]codeplug.Phone) []codeplug.Phone {
+			l := make([]codeplug.Phone, codeplug.MaxPhones)
+			for i := range l {
+				l[i] = def
+			}
+			return l
+		})},
 	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {

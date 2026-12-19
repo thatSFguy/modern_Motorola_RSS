@@ -169,7 +169,8 @@ func (c *Codeplug) fixModesAndTable() {
 	c.fixHeader()
 }
 
-// dropAlias removes alias a from the table if no mode shows it, and
+// dropAlias removes alias a from the table if no mode or phone entry
+// shows it, and
 // renumbers the modes' references, as RSS does when a mode stops using an
 // alias (deleted, set to another alias, or to Display Default).
 func (c *Codeplug) dropAlias(a int) error {
@@ -184,6 +185,16 @@ func (c *Codeplug) dropAlias(a int) error {
 			return nil
 		}
 	}
+	pb := c.block(TypePhone)
+	var ps int
+	if pb != nil {
+		ps, _ = pb.data()
+		for j := 0; j < pb.Count; j++ {
+			if x := c.img[ps+phoneLen*j]; x&0xc0 == phoneAlias && int(x&0x3f) == a {
+				return nil // a phone entry shows it
+			}
+		}
+	}
 	as, _ := ab.data()
 	if err := c.shift(as+8*a+8, -8); err != nil {
 		return err
@@ -193,6 +204,13 @@ func (c *Codeplug) dropAlias(a int) error {
 		r := start + recLen*j
 		if x := int(c.img[r]) - 0x40; x > a && x < ab.Count {
 			c.img[r]--
+		}
+	}
+	if pb != nil { // the phone block lies before the aliases: not moved
+		for j := 0; j < pb.Count; j++ {
+			if x := &c.img[ps+phoneLen*j]; *x&0xc0 == phoneAlias && int(*x&0x3f) > a {
+				*x--
+			}
 		}
 	}
 	return c.reparse()

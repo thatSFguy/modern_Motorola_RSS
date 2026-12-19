@@ -43,6 +43,8 @@ const usage = `usage:
                                      rxaudio=flat|muted extmic=on|off txflat=pre|post
                                      pinN=FUNCTION pinN.dir=in|out pinN.debounce=on pinN.level=high
                                      (N: 4 6 8 9 12 14; FUNCTION by unique prefix, e.g. pin4=csq)
+  mrss phones ARCHIVE OUT ENTRY...|none   replace the Phone List: NUMBER, NUMBER:num
+                                     (show the number) or NUMBER:alias=NAME; digits * #
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -78,6 +80,8 @@ func main() {
 		err = accCmd(args)
 	case "scan":
 		err = scanCmd(args)
+	case "phones":
+		err = phonesCmd(args)
 	case "squelch":
 		err = squelchCmd(args)
 	case "options":
@@ -212,6 +216,11 @@ func show(args []string) error {
 	fmt.Println()
 	fmt.Println("External Accessories (F4):")
 	for _, l := range accText(c) {
+		fmt.Println("  " + l)
+	}
+	fmt.Println()
+	fmt.Println("Phone List (F7):")
+	for _, l := range phoneText(c) {
 		fmt.Println("  " + l)
 	}
 	fmt.Println()
@@ -889,6 +898,59 @@ func accCmd(args []string) error {
 			return err
 		}
 		for _, l := range accText(c) {
+			fmt.Println(l)
+		}
+		return nil
+	})
+}
+
+func phoneText(c *codeplug.Codeplug) []string {
+	ps := c.Phones()
+	if len(ps) == 0 {
+		return []string{"(none)"}
+	}
+	var out []string
+	for i, p := range ps {
+		out = append(out, fmt.Sprintf("%2d  %s", i+1, c.PhoneText(p)))
+	}
+	return out
+}
+
+func phonesCmd(args []string) error {
+	if len(args) < 3 {
+		return errors.New("phones ARCHIVE OUT ENTRY...|none")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		var list []codeplug.Phone
+		for _, e := range args[2:] {
+			if strings.EqualFold(e, "none") {
+				continue
+			}
+			num, how, _ := strings.Cut(e, ":")
+			p := codeplug.Phone{Number: num, Show: "Phone Entry"}
+			switch k, v, _ := strings.Cut(how, "="); strings.ToLower(k) {
+			case "", "entry":
+			case "num", "number":
+				p.Show = "Phone Num"
+			case "alias":
+				p.Show, p.Alias = "Alias", -1
+				for i, a := range c.Aliases() {
+					if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(v)) {
+						p.Alias = i
+					}
+				}
+				if p.Alias < 0 {
+					return fmt.Errorf("%q: no alias %q (the alias table has %s)", e, v, strings.Join(c.Aliases(), ", "))
+				}
+			default:
+				return fmt.Errorf("%q: give NUMBER, NUMBER:num or NUMBER:alias=NAME", e)
+			}
+			list = append(list, p)
+		}
+		if err := c.SetPhones(list); err != nil {
+			return err
+		}
+		for _, l := range phoneText(c) {
 			fmt.Println(l)
 		}
 		return nil

@@ -25,7 +25,7 @@ const (
 	TypeAliases = 0x5e
 )
 
-var entrySize = map[byte]int{TypeModes: 15, TypeUnknown: 22, TypeAliases: 8}
+var entrySize = map[byte]int{TypeModes: 15, TypeUnknown: 22, TypePhone: phoneLen, TypeAliases: 8}
 
 // Block is one block of the codeplug.
 type Block struct {

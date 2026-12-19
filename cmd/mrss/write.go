@@ -172,6 +172,7 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 		out = append(out, codeplug.Changes(hc.RadioWide(), wc.RadioWide())...)
 		out = append(out, codeplug.ScanChanges(hc.Scan(), wc.Scan())...)
 		out = append(out, codeplug.AccChanges(hc.Accessories(), wc.Accessories())...)
+		out = append(out, codeplug.PhoneChanges(hc, wc)...)
 		for o := 0x52; o <= 0x59; o++ {
 			known[o] = true
 		}

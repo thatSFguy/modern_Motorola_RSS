@@ -79,6 +79,7 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/modeop", s.modeOp)
 	mux.HandleFunc("POST /api/scan", s.setScan)
 	mux.HandleFunc("POST /api/accessories", s.setAcc)
+	mux.HandleFunc("POST /api/phones", s.setPhones)
 	mux.HandleFunc("GET /api/ports", s.ports)
 	mux.HandleFunc("GET /api/job", s.getJob)
 	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
@@ -178,18 +179,21 @@ type stateJSON struct {
 	TOT     int        `json:"tot"`
 	WasTOT  int        `json:"wasTot"` // as opened
 
-	Acc         *codeplug.Accessories `json:"acc,omitempty"`
-	AccChanges  []string              `json:"accChanges,omitempty"`
-	Scan        *codeplug.Scan        `json:"scan,omitempty"`
-	ScanChanges []string              `json:"scanChanges,omitempty"`
-	ScanOK      bool                  `json:"scanOK"`            // RSS would open the Scan screen (a scan button is set)
-	WasModes    int                   `json:"wasModes"`          // as opened
-	Deleted     []string              `json:"deleted,omitempty"` // modes as opened that are gone
-	Select      int                   `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
-	MaxModes    int                   `json:"maxModes"`
-	Wide        *codeplug.RadioWide   `json:"wide,omitempty"`
-	WideChanges []string              `json:"wideChanges,omitempty"` // since opened
-	Choices     map[string][]string   `json:"choices,omitempty"`
+	Acc          *codeplug.Accessories `json:"acc,omitempty"`
+	AccChanges   []string              `json:"accChanges,omitempty"`
+	Phones       []codeplug.Phone      `json:"phones"`
+	PhoneChanges []string              `json:"phoneChanges,omitempty"`
+	MaxPhones    int                   `json:"maxPhones"`
+	Scan         *codeplug.Scan        `json:"scan,omitempty"`
+	ScanChanges  []string              `json:"scanChanges,omitempty"`
+	ScanOK       bool                  `json:"scanOK"`            // RSS would open the Scan screen (a scan button is set)
+	WasModes     int                   `json:"wasModes"`          // as opened
+	Deleted      []string              `json:"deleted,omitempty"` // modes as opened that are gone
+	Select       int                   `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
+	MaxModes     int                   `json:"maxModes"`
+	Wide         *codeplug.RadioWide   `json:"wide,omitempty"`
+	WideChanges  []string              `json:"wideChanges,omitempty"` // since opened
+	Choices      map[string][]string   `json:"choices,omitempty"`
 }
 
 // state describes the session; the caller holds s.mu.
@@ -208,11 +212,15 @@ func (s *session) state() stateJSON {
 	st.MaxModes = wide.Channels
 	acc := c.Accessories()
 	st.Acc, st.AccChanges = &acc, codeplug.AccChanges(oc.Accessories(), acc)
+	st.Phones, st.PhoneChanges, st.MaxPhones = c.Phones(), codeplug.PhoneChanges(oc, c), codeplug.MaxPhones
+	if st.Phones == nil {
+		st.Phones = []codeplug.Phone{}
+	}
 	scan := c.Scan()
 	st.Scan, st.ScanChanges, st.ScanOK = &scan, codeplug.ScanChanges(oc.Scan(), scan), c.ScanAvailable()
 	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
 	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes,
-		"squelch": codeplug.SquelchTypes, "priority": codeplug.PriorityTypes,
+		"squelch": codeplug.SquelchTypes, "priority": codeplug.PriorityTypes, "phoneShows": codeplug.PhoneShows,
 		"accTypes": codeplug.AccTypes, "outFns": codeplug.OutputFunctions, "inFns": codeplug.InputFunctions, "tpl": tplNames, "dpl": codeplug.DPL}
 	ms := c.Modes()
 	from := s.from

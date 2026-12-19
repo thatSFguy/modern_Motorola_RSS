@@ -435,3 +435,31 @@ func (s *session) setAcc(w http.ResponseWriter, r *http.Request) {
 	s.a = &work
 	reply(w, s.state(), nil)
 }
+
+func (s *session) setPhones(w http.ResponseWriter, r *http.Request) {
+	var list []codeplug.Phone
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&list); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.a == nil {
+		reply(w, nil, errors.New("no archive open"))
+		return
+	}
+	work := *s.a
+	c, err := codeplug.Parse(work.Codeplug[:])
+	if err == nil {
+		err = c.SetPhones(list)
+	}
+	if err == nil {
+		_, err = codeplug.Parse(work.Codeplug[:])
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.a = &work
+	reply(w, s.state(), nil)
+}
