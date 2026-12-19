@@ -184,7 +184,7 @@ func TestUIRadio(t *testing.T) {
 		t.Fatalf("write: %d %v", code, v)
 	}
 	v := waitJob(t, h, "confirm")
-	if !strings.Contains(fmt.Sprint(v["changes"]), "time-out timer 0 s -> 20 s") {
+	if !strings.Contains(fmt.Sprint(v["changes"]), "Time-out timer: 0 s -> 20 s") {
 		t.Errorf("changes: %v", v["changes"])
 	}
 	if code, _ := do(t, h, "POST", "/api/radio/write", `{"port":"simulator"}`); code != 400 {
