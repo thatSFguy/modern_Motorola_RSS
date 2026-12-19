@@ -111,10 +111,11 @@ func (c *Codeplug) Aliases() []string {
 
 // Mode is one channel record.
 type Mode struct {
-	Index int    // 0-based position in the mode block
-	Alias string // from the alias table, by the record's alias index
-	RX    int64  // Hz; 0 when not set
-	TX    int64  // Hz; 0 when not set (receive only)
+	Index      int    // 0-based position in the mode block
+	AliasIndex int    // index into Aliases, -1 if none
+	Alias      string // from the alias table, by the record's alias index
+	RX         int64  // Hz; 0 when not set
+	TX         int64  // Hz; 0 when not set (receive only)
 	// Narrow is 12.5 kHz channel spacing; otherwise 20/25/30 kHz.
 	Narrow bool
 	Raw    [15]byte
@@ -142,7 +143,9 @@ func (c *Codeplug) Modes() []Mode {
 		m := &out[i]
 		m.Index = i
 		copy(m.Raw[:], c.img[start+15*i:])
+		m.AliasIndex = -1
 		if a := int(m.Raw[aliasByte]) - 0x40; a >= 0 && a < len(aliases) {
+			m.AliasIndex = a
 			m.Alias = aliases[a]
 		}
 		if lo := Synth(m.Raw[rxWord : rxWord+3]); lo > 0 {
@@ -213,4 +216,167 @@ func Synth(w []byte) int64 {
 	}
 	x := n/(ref/step) + 16 - bb + (33-a)*p - 6
 	return int64(math.Floor(x*ref*1e-5*1e5 + 0.5))
+}
+
+// Limits this tool accepts for a frequency. The bench radios carry
+// 144.39 MHz, below the 150–174 MHz model range, so RSS accepts some
+// out-of-band entries; Band reports what is outside 150–174.
+const (
+	MinHz = 136_000_000
+	MaxHz = 174_000_000
+)
+
+// InBand reports whether hz is inside the M43's 150–174 MHz range.
+func InBand(hz int64) bool { return hz >= 150_000_000 && hz <= 174_000_000 }
+
+var steps = [4]int64{6250, 5000, 3750, 2500}
+
+// refs in the order RSS tries them (1225RSS.DLL seg2:16a4), with the
+// code stored in bits 23–22.
+var refs = [3]struct {
+	hz   int64
+	code uint32
+}{{2_100_000, 2}, {2_400_000, 0}, {2_225_000, 1}}
+
+// pickRef is RSS's reference choice for a synthesized frequency: the
+// first reference whose multiple-fraction is clear of 0, ½ and 1 by 5%,
+// then by 2%, else 2.1 MHz.
+func pickRef(f int64) int {
+	for _, w := range [2][4]float64{{0.05, 0.45, 0.55, 0.95}, {0.02, 0.48, 0.52, 0.98}} {
+		for i, r := range refs {
+			q := float64(f) / float64(r.hz)
+			fr := q - math.Trunc(q)
+			if (fr > w[0] && fr < w[1]) || (fr > w[2] && fr < w[3]) {
+				return i
+			}
+		}
+	}
+	return 0
+}
+
+// EncodeSynth is the inverse of Synth: the word RSS stores for a
+// synthesizer frequency f (Hz). rx selects the receive word, whose
+// prescaler is 8 (the transmit word's is 4). f is the synthesized
+// frequency, so for receive it is the RX frequency plus IF.
+func EncodeSynth(f int64, rx bool) ([]byte, error) {
+	ri := pickRef(f)
+	ref := refs[ri].hz
+	s := -1
+	for i, st := range steps {
+		if f%st == 0 && ref%st == 0 {
+			s = i
+			break
+		}
+	}
+	if s < 0 {
+		return nil, fmt.Errorf("%.5f MHz is not a multiple of 6.25, 5, 3.75 or 2.5 kHz", float64(f)/1e6)
+	}
+	p, m := int64(4), uint32(1)
+	if rx {
+		p, m = 8, 0
+	}
+	k := f / ref
+	n := (f - k*ref) / steps[s]
+	b := 16 - p + ((10-k)%p+p)%p
+	a := 33 - (k-10+b)/p
+	if a < 0 || a > 31 || n > 1023 {
+		return nil, fmt.Errorf("%.5f MHz cannot be synthesized", float64(f)/1e6)
+	}
+	v := refs[ri].code<<22 | uint32(s)<<20 | m<<19 | uint32(n)<<9 | uint32(b)<<5 | uint32(a)
+	return []byte{byte(v >> 16), byte(v >> 8), byte(v)}, nil
+}
+
+// vcoBands are the transmit VCO steering bands (1225RSS.DLL data
+// 0x356/0x3a6, codes at 0x20c): the code goes in byte 11, bits 0–2.
+var vcoBands = [10][3]float64{
+	{145.0, 147.6, 0}, {147.6, 151.2, 0}, {151.2, 154.8, 1}, {154.8, 158.4, 2},
+	{158.4, 162.0, 3}, {162.0, 165.6, 4}, {165.6, 169.2, 5}, {169.2, 172.8, 6},
+	{172.8, 176.41, 7}, {176.41, 184.0, 7},
+}
+
+func vcoCode(tx int64) byte {
+	m := float64(tx) * 1e-6
+	for _, b := range vcoBands {
+		if m >= b[0] && m < b[1] {
+			return byte(b[2])
+		}
+	}
+	return 0
+}
+
+// spurFlag is byte 12 bit 0x40: set when the receive frequency is within
+// 15 kHz of a harmonic of ~1.9874 MHz (seg2:2ee0).
+func spurFlag(rx int64) byte {
+	off := int64(15000)
+	if rx >= 403_000_000 {
+		off = 12500
+	}
+	di := int64(float64(rx) * 1e-6 * 0.5032206119162641)
+	lo, hi := di*1987399, (di+1)*1987001
+	if hi > rx+off && rx-off > lo {
+		return 0
+	}
+	return 0x40
+}
+
+const (
+	vcoByte  = 11
+	spurByte = 12
+)
+
+// SetFreq retunes mode i. tx 0 makes it receive-only (FFFFFF).
+func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
+	b := c.block(TypeModes)
+	if i < 0 || i >= b.Count {
+		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
+	}
+	for _, f := range []int64{rx, tx} {
+		if f != 0 && (f < MinHz || f > MaxHz) {
+			return fmt.Errorf("%.5f MHz is outside %d–%d MHz", float64(f)/1e6, MinHz/1_000_000, MaxHz/1_000_000)
+		}
+	}
+	if rx == 0 {
+		return errors.New("a mode needs a receive frequency")
+	}
+	rw, err := EncodeSynth(rx+IF, true)
+	if err != nil {
+		return fmt.Errorf("RX: %w", err)
+	}
+	tw := []byte{0xff, 0xff, 0xff}
+	if tx != 0 {
+		if tw, err = EncodeSynth(tx, false); err != nil {
+			return fmt.Errorf("TX: %w", err)
+		}
+	}
+	start, _ := b.data()
+	r := c.img[start+15*i : start+15*i+15]
+	copy(r[rxWord:], rw)
+	copy(r[txWord:], tw)
+	if tx != 0 {
+		r[vcoByte] = r[vcoByte]&^7 | vcoCode(tx)
+	}
+	r[spurByte] = r[spurByte]&^0x40 | spurFlag(rx)
+	c.fix(b)
+	return nil
+}
+
+// SetAlias renames alias n (as numbered by Mode.AliasIndex): up to 8
+// characters, upper case letters, digits, space and . - / are safe.
+func (c *Codeplug) SetAlias(n int, name string) error {
+	b := c.block(TypeAliases)
+	if b == nil || n < 0 || n >= b.Count {
+		return fmt.Errorf("alias %d does not exist", n)
+	}
+	if len(name) > 8 {
+		return fmt.Errorf("alias %q is longer than 8 characters", name)
+	}
+	for _, ch := range name {
+		if ch < 0x20 || ch > 0x7e {
+			return fmt.Errorf("alias %q: only printable ASCII", name)
+		}
+	}
+	start, _ := b.data()
+	copy(c.img[start+8*n:start+8*n+8], fmt.Sprintf("%-8s", name))
+	c.fix(b)
+	return nil
 }

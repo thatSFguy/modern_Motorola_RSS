@@ -119,3 +119,78 @@ func TestSynthEmpty(t *testing.T) {
 		t.Fatal("special words")
 	}
 }
+
+// Retuning a mode to the frequencies it already has must reproduce RSS's
+// bytes exactly: words, VCO code, spur flag and block check.
+func TestSetFreqReproducesRSS(t *testing.T) {
+	img := benchImage(t)
+	orig := bytes.Clone(img)
+	c, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range c.Modes() {
+		if err := c.SetFreq(m.Index, m.RX, m.TX); err != nil {
+			t.Fatalf("mode %d: %v", m.Index+1, err)
+		}
+	}
+	if !bytes.Equal(img, orig) {
+		for i := range img {
+			if img[i] != orig[i] {
+				t.Errorf("byte %#03x: %#02x, RSS has %#02x", i, img[i], orig[i])
+			}
+		}
+	}
+}
+
+func TestSetFreq(t *testing.T) {
+	c, err := Parse(benchImage(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GRPKT2: transmit on its own frequency.
+	if err := c.SetFreq(3, 147_560_000, 147_560_000); err != nil {
+		t.Fatal(err)
+	}
+	m := c.Modes()[3]
+	if m.RX != 147_560_000 || m.TX != 147_560_000 {
+		t.Fatalf("got rx %d tx %d", m.RX, m.TX)
+	}
+	for _, f := range []int64{162_550_000, 155_212_500, 173_993_750, 150_002_500} {
+		if err := c.SetFreq(0, f, f); err != nil {
+			t.Fatalf("%d: %v", f, err)
+		}
+		if m := c.Modes()[0]; m.RX != f || m.TX != f {
+			t.Errorf("%d: decodes back as rx %d tx %d", f, m.RX, m.TX)
+		}
+	}
+	if c.SetFreq(0, 146_521_000, 146_521_000) == nil {
+		t.Error("146.521 MHz (not on a step) accepted")
+	}
+	if c.SetFreq(0, 220_000_000, 0) == nil {
+		t.Error("220 MHz accepted")
+	}
+	if err := c.SetFreq(0, 162_400_000, 0); err != nil {
+		t.Fatal(err)
+	}
+	if m := c.Modes()[0]; m.TX != 0 {
+		t.Errorf("receive-only mode has tx %d", m.TX)
+	}
+}
+
+func TestSetAlias(t *testing.T) {
+	img := benchImage(t)
+	c, _ := Parse(img)
+	if err := c.SetAlias(0, "BENCH"); err != nil {
+		t.Fatal(err)
+	}
+	if a := c.Aliases()[0]; a != "BENCH" {
+		t.Fatalf("alias %q", a)
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	if c.SetAlias(0, "TOOLONGNAME") == nil {
+		t.Error("9-character alias accepted")
+	}
+}
