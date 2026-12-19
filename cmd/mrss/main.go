@@ -2,15 +2,22 @@
 package main
 
 import (
+	"crypto/rand"
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
+	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
 )
 
 const usage = `usage:
   mrss info ARCHIVE...           serial, model, date and comment
+  mrss show ARCHIVE              every mode: alias, RX, TX, channel spacing
+  mrss narrow ARCHIVE OUT MODE...  set modes to 12.5 kHz spacing, write a new archive
+  mrss wide ARCHIVE OUT MODE...    set modes to 20/25/30 kHz spacing
+                                 (MODE is a number from show, or an alias)
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)
@@ -26,6 +33,12 @@ func main() {
 	switch os.Args[1] {
 	case "info":
 		err = info(args)
+	case "show":
+		err = show(args)
+	case "narrow":
+		err = spacing(args, true)
+	case "wide":
+		err = spacing(args, false)
 	case "dump":
 		err = dump(args)
 	case "decrypt":
@@ -113,4 +126,114 @@ func encrypt(args []string) error {
 		return err
 	}
 	return os.WriteFile(args[1], a.Encode(byte(key)), 0o644)
+}
+
+// vhf is the only model family whose frequencies this tool decodes.
+func vhf(a *archive.Archive) error {
+	if m := a.Info().Model; !strings.HasPrefix(m, "M43") {
+		return fmt.Errorf("model %s: only M43 (VHF 150-174 MHz) M1225s are known", m)
+	}
+	return nil
+}
+
+func show(args []string) error {
+	a, err := load(args[0])
+	if err != nil {
+		return err
+	}
+	if err := vhf(a); err != nil {
+		return err
+	}
+	c, err := codeplug.Parse(a.Codeplug[:])
+	if err != nil {
+		return err
+	}
+	in := a.Info()
+	fmt.Printf("%s  serial %s  model %s  saved %s\n\n", args[0], a.Serial(), in.Model, in.Date)
+	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   record")
+	for _, m := range c.Modes() {
+		sp := "25 kHz"
+		if m.Narrow {
+			sp = "12.5 kHz"
+		}
+		note := ""
+		if m.TX != m.RX {
+			note = "  (split)"
+		}
+		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  % x%s\n", m.Index+1, m.Alias, mhz(m.RX), mhz(m.TX), sp, m.Raw[7:], note)
+	}
+	return nil
+}
+
+func mhz(hz int64) string {
+	if hz <= 0 {
+		return "-"
+	}
+	return strconv.FormatFloat(float64(hz)/1e6, 'f', 4, 64)
+}
+
+func spacing(args []string, narrow bool) error {
+	if len(args) < 3 {
+		return fmt.Errorf("needs ARCHIVE, OUT and at least one MODE")
+	}
+	if _, err := os.Stat(args[1]); err == nil {
+		return fmt.Errorf("%s exists: not overwriting", args[1])
+	}
+	a, err := load(args[0])
+	if err != nil {
+		return err
+	}
+	if err := vhf(a); err != nil {
+		return err
+	}
+	c, err := codeplug.Parse(a.Codeplug[:])
+	if err != nil {
+		return err
+	}
+	modes := c.Modes()
+	for _, sel := range args[2:] {
+		i, err := pick(modes, sel)
+		if err != nil {
+			return err
+		}
+		if err := c.SetNarrow(i, narrow); err != nil {
+			return err
+		}
+		fmt.Printf("mode %d %s\n", i+1, modes[i].Alias)
+	}
+	if _, err := codeplug.Parse(a.Codeplug[:]); err != nil {
+		return fmt.Errorf("edit left a bad codeplug, nothing written: %w", err)
+	}
+	return os.WriteFile(args[1], a.Encode(newKey()), 0o644)
+}
+
+func pick(modes []codeplug.Mode, sel string) (int, error) {
+	if n, err := strconv.Atoi(sel); err == nil {
+		if n < 1 || n > len(modes) {
+			return 0, fmt.Errorf("mode %d: there are %d", n, len(modes))
+		}
+		return n - 1, nil
+	}
+	found := -1
+	for _, m := range modes {
+		if strings.EqualFold(m.Alias, sel) {
+			if found >= 0 {
+				return 0, fmt.Errorf("alias %s names more than one mode: use the number", sel)
+			}
+			found = m.Index
+		}
+	}
+	if found < 0 {
+		return 0, fmt.Errorf("no mode named %s", sel)
+	}
+	return found, nil
+}
+
+// newKey draws a key byte as RSS does on every save: random, never 0.
+func newKey() byte {
+	var b [1]byte
+	for b[0] == 0 {
+		rand.Read(b[:])
+	}
+	return b[0]
 }

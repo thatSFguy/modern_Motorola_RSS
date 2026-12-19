@@ -39,18 +39,6 @@ The running key is fed the **plain** byte, on both encrypt and decrypt. The
 division is signed: when the sum passes 0x7FFF, k goes negative, and only
 its low byte is used for the XOR. `archive.scramble` copies this exactly.
 
-## Codeplug contents (in progress)
+## Codeplug contents
 
-From MM-RADIO (an M43DGC90J2AA, 13 channels):
-
-- 0x07E onwards: channel records, 13 bytes each. They start with a letter
-  (`A`, `C`, `D`, `J`…) that looks like the record's index or slot.
-  Frequency encoding not yet decoded.
-- 0x14C: count (`0d` = 13), then channel aliases, 7 characters each,
-  space-padded: `P146.52`, `APRS`, `MURS1`, `GRPKT1`… The 0xFF fill after
-  them is unused space.
-- 0x26B: `(C) MOTOROLA INC 1997`.
-
-The other radio (MY-APRS) has its alias table at a different offset, so
-the layout depends on contents: there are likely pointers or lengths in
-the header.
+See CODEPLUG.md.

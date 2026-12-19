@@ -15,7 +15,9 @@ RSS's own archive files, so the two stay interchangeable.
 | Piece | State |
 |---|---|
 | RSS archive files: unscramble, rescramble, header checksum | **Done**: `archive/`. All 13 archives RSS saved on the bench decode, and re-encode byte for byte |
-| Codeplug field map: channels, frequencies, aliases, buttons | Started: channel records and aliases located; see docs/ARCHIVE.md |
+| Codeplug: modes, RX/TX frequencies, aliases, block checks (M43 VHF) | **Done**: `codeplug/`. Every bench mode decodes to its known frequency; see docs/CODEPLUG.md |
+| Channel spacing per mode (12.5 vs 25 kHz) | Read and set (`mrss narrow`/`wide`). The bit is inferred; confirm in RSS before writing a radio |
+| Squelch codes, power, buttons, the 0x5A block | Not decoded |
 | Serial protocol: read and write the radio | Not started. In 1225RSS.DLL: READRADIO, READCODEPLUGBLOCK, WRITERADIO |
 | Editing, then writing a radio | Not started |
 
@@ -23,7 +25,12 @@ RSS's own archive files, so the two stay interchangeable.
 
     make build
     ./mrss info  MM-RADIO
-    ./mrss dump  MM-RADIO
+    ./mrss show  MM-RADIO
+    ./mrss narrow MM-RADIO MM-NARROW 11 12 13   # by number or alias
+
+Until this tool talks to radios, the loop is: read the radio in RSS and
+save an archive; edit it with mrss; open the result in RSS, check it,
+and write it to the radio from RSS.
 
 ## Where the knowledge comes from
 

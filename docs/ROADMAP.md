@@ -2,14 +2,13 @@
 
 ## Codeplug
 
-1. Decode a channel record: receive and transmit frequency, then squelch
-   (PL/DPL), power and bandwidth. Use freqlist.txt from the bench as the
-   known answer (146.52, 144.39 … 154.60; wide and narrow). Find the
-   synthesizer encoding in the DLL's GETFREQSTR.
-2. Find what places the alias table (pointers or lengths in the header).
-3. Map the option buttons (A/MON = power, B = screen colour, C = local/DX).
-4. Find the codeplug checksums in CHECKCHECKSUMS, so edits leave a codeplug
-   the radio accepts.
+1. Confirm the 12.5 kHz bit in RSS (an archive edited by `mrss narrow`).
+2. Encode frequencies (the inverse of Synth: pick the step and reference
+   RSS would, seg2:3010/3072), so modes can be retuned.
+3. Squelch codes (bytes 7–10), bytes 11–12, and the 0x5A block.
+4. Map the option buttons (A/MON = power, B = screen colour, C = local/DX).
+5. The radio may check more than RSS's block sums: read CHECKCHECKSUMS
+   before writing a radio without RSS.
 
 ## Radio
 
