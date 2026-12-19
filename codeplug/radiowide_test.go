@@ -78,16 +78,23 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 	}
 	t.Logf("%d archives match RSS", n)
 
-	// With Talkaround on (MA2), RSS retuned mode 6 (MA2R)
-	// and, separately, set button A back to Hi/Low Power (MA2X).
+	// With Talkaround on (MA2), RSS retuned mode 6 (MA2R) and,
+	// separately, set button A back to Hi/Low Power (MA2X). The new
+	// frequency is taken from RSS's save.
 	ta := load(t, filepath.Join(dir, "MA2"))
 	if r := filepath.Join(dir, "MA2R"); exists(r) {
 		got := ta.Codeplug
 		c, _ := codeplug.Parse(got[:])
-		if err := c.SetFreq(5, 151_880_000, 151_820_000); err != nil {
+		rss := load(t, r)
+		rc, err := codeplug.Parse(rss.Codeplug[:])
+		if err != nil {
 			t.Fatal(err)
 		}
-		same(t, "MA2R", got[:], load(t, r).Codeplug[:])
+		m := rc.Modes()[5]
+		if err := c.SetFreq(5, m.RX, m.TX); err != nil {
+			t.Fatal(err)
+		}
+		same(t, "MA2R", got[:], rss.Codeplug[:])
 	}
 	if r := filepath.Join(dir, "MA2X"); exists(r) {
 		got := ta.Codeplug

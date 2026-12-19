@@ -8,7 +8,7 @@ import (
 )
 
 // The blocks of a bench M43DGC90J2AA (no serial number in them), saved by
-// RSS 3.2. The frequencies are known from the bench notes.
+// RSS 3.2, with its non-public modes deleted by mrss.
 const benchBlocks = "2f0aef40906df59a89af0000000080000000419061169a7dcf00000000800000" +
 	"0042917116984daf000000008040000043920df59a89af000000008000000047" +
 	"9215f59a89af0000000080000000449225b598f9ce000000008100000045923d" +
@@ -71,7 +71,7 @@ func TestSetNarrow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, i := range []int{10, 11, 12} {
+	for _, i := range []int{7, 8, 9} {
 		if err := c.SetNarrow(i, true); err != nil {
 			t.Fatal(err)
 		}
@@ -81,7 +81,7 @@ func TestSetNarrow(t *testing.T) {
 	}
 	ms := c.Modes()
 	for i, m := range ms {
-		if m.Narrow != (i >= 10) {
+		if m.Narrow != (i >= 7) {
 			t.Errorf("mode %d narrow %v", i+1, m.Narrow)
 		}
 	}
@@ -95,7 +95,7 @@ func TestSetNarrow(t *testing.T) {
 	if changed != 4 {
 		t.Errorf("%d bytes changed, want 4", changed)
 	}
-	for _, i := range []int{10, 11, 12} {
+	for _, i := range []int{7, 8, 9} {
 		if err := c.SetNarrow(i, false); err != nil {
 			t.Fatal(err)
 		}
@@ -103,8 +103,8 @@ func TestSetNarrow(t *testing.T) {
 	if !bytes.Equal(img, orig) {
 		t.Error("setting wide again did not restore the image")
 	}
-	if c.SetNarrow(13, true) == nil {
-		t.Error("mode 14 of 13 accepted")
+	if c.SetNarrow(10, true) == nil {
+		t.Error("mode 11 of 10 accepted")
 	}
 }
 
