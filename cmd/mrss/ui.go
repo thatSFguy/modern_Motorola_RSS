@@ -158,6 +158,10 @@ type stateJSON struct {
 	Changed bool       `json:"changed"`
 	TOT     int        `json:"tot"`
 	WasTOT  int        `json:"wasTot"` // as opened
+
+	Wide        *codeplug.RadioWide `json:"wide,omitempty"`
+	WideChanges []string            `json:"wideChanges,omitempty"` // since opened
+	Choices     map[string][]string `json:"choices,omitempty"`
 }
 
 // state describes the session; the caller holds s.mu.
@@ -172,6 +176,9 @@ func (s *session) state() stateJSON {
 	in := s.a.Info()
 	st := stateJSON{Open: true, Name: s.name, Dir: s.dir, Serial: s.a.Serial(), Model: in.Model,
 		Date: in.Date, Comment: in.Comment, Aliases: c.Aliases(), Changed: s.a.Codeplug != o.Codeplug, TOT: c.TOT(), WasTOT: oc.TOT()}
+	wide := c.RadioWide()
+	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
+	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes}
 	for i, m := range c.Modes() {
 		rx, tx, ok := m.Tones()
 		was := om[i]

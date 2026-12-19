@@ -174,6 +174,12 @@ func TestUIRadio(t *testing.T) {
 	if code, v := do(t, h, "POST", "/api/radiowide", `{"tot":20}`); code != 200 || v["tot"] != 20.0 {
 		t.Fatalf("radiowide: %d %v", code, v)
 	}
+	if code, v := do(t, h, "POST", "/api/radiowide", `{"buttonB":"Volume Set","buttonC":"Volume Set"}`); code != 400 {
+		t.Errorf("duplicate buttons accepted: %v", v)
+	}
+	if code, v := do(t, h, "POST", "/api/radiowide", `{"buttonC":"Talkaround"}`); code != 400 {
+		t.Errorf("talkaround accepted: %v", v)
+	}
 	// A read now would throw away the edit.
 	if code, _ := do(t, h, "POST", "/api/radio/read", `{"port":"simulator"}`); code != 400 {
 		t.Error("read allowed over unsaved changes")

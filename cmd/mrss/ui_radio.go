@@ -282,15 +282,9 @@ func (s *session) confirmJob(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]bool{"ok": true}, nil)
 }
 
-// radioWide edits the radio-wide settings mrss knows.
+// radioWide edits the Radio Wide screen. The body is a RadioWide; fields
+// left out keep their values.
 func (s *session) radioWide(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		TOT int `json:"tot"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil {
-		reply(w, nil, err)
-		return
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.a == nil {
@@ -299,13 +293,20 @@ func (s *session) radioWide(w http.ResponseWriter, r *http.Request) {
 	}
 	work := *s.a
 	c, err := codeplug.Parse(work.Codeplug[:])
-	if err == nil && req.TOT != c.TOT() {
-		err = c.SetTOT(req.TOT)
-	}
-	if err == nil {
-		_, err = codeplug.Parse(work.Codeplug[:])
-	}
 	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	want := c.RadioWide()
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&want); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	if err := c.SetRadioWide(want); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	if _, err := codeplug.Parse(work.Codeplug[:]); err != nil {
 		reply(w, nil, err)
 		return
 	}

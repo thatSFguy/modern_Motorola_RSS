@@ -69,6 +69,7 @@
   .rw { padding: 10px 16px; }
   .rw .row { margin: 4px 0; }
   input.num { width: 5em; }
+  #rwForm .rwk { width: 11.5em; flex: none; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -143,13 +144,54 @@
         </div>
       </form>
     </div>
-    <div class="panel rw" style="margin-top:16px">
-      <strong>Radio wide</strong>
-      <form id="rwForm" autocomplete="off" class="row">
-        <label for="tot" class="k" style="width:10em;color:var(--muted)">Time-out timer (s)</label>
-        <input type="text" class="num" id="tot" inputmode="numeric">
-        <button type="submit">Apply</button>
-        <span class="note">15–255 s. Other radio-wide settings: in RSS for now.</span>
+    <div class="panel" style="margin-top:16px">
+      <form id="rwForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px">Radio wide <span class="note">(RSS F2)</span></h2>
+        <fieldset>
+          <legend>Buttons</legend>
+          <div class="row"><label class="k rwk" for="wA">Option button A</label><select id="wA" data-k="buttonA" class="btn"></select></div>
+          <div class="row"><label class="k rwk" for="wB">Option button B</label><select id="wB" data-k="buttonB" class="btn"></select></div>
+          <div class="row"><label class="k rwk" for="wC">Option button C</label><select id="wC" data-k="buttonC" class="btn"></select></div>
+          <div class="row"><label class="k rwk" for="wScan">Scan button</label><select id="wScan" data-k="scanButton"></select></div>
+          <div class="note">Only Null/Opt Board Button may be on two buttons. Talkaround needs RSS for now: it builds a table mrss does not yet.</div>
+        </fieldset>
+        <fieldset>
+          <legend>Operation</legend>
+          <div class="row"><span class="k rwk">Unmute/mute type</span>
+            <label><input type="radio" name="andStd" value="1"> AND/STD</label>
+            <label><input type="radio" name="andStd" value="0"> AND/OR</label></div>
+          <div class="row" id="startRow"><span class="k rwk">Start-up power</span>
+            <label><input type="radio" name="startHigh" value="0"> Low</label>
+            <label><input type="radio" name="startHigh" value="1"> Hi</label>
+            <span class="note" id="startNote">needs a Hi/Low Power button</span></div>
+          <div class="row"><label class="k rwk" for="tot">Time-out timer (s)</label>
+            <input type="text" class="num" id="tot" inputmode="numeric"> <span class="note">0–255</span></div>
+          <div class="row"><label><input type="checkbox" id="wRekey" data-k="totRekey"> TOT rekey delay</label>
+            <label><input type="checkbox" id="wCSQ" data-k="talkaroundCSQ"> Talkaround CSQ</label>
+            <label><input type="checkbox" id="wHandset" data-k="handset"> Handset</label></div>
+        </fieldset>
+        <fieldset>
+          <legend>Mobile</legend>
+          <div class="row"><span class="k rwk">Display colour</span>
+            <label><input type="radio" name="green" value="1"> Green</label>
+            <label><input type="radio" name="green" value="0"> Amber</label></div>
+          <div class="row"><span class="k rwk">Maximum channels</span>
+            <label><input type="radio" name="channels" value="20"> 20</label>
+            <label><input type="radio" name="channels" value="24"> 24</label></div>
+        </fieldset>
+        <fieldset>
+          <legend>Advanced</legend>
+          <div class="row"><span class="k rwk">Power-up mode</span>
+            <label><input type="radio" name="monitor" value="1"> Monitor</label>
+            <label><input type="radio" name="monitor" value="0"> Standard</label></div>
+          <div class="row"><label class="k rwk" for="wProto">Option board protocol</label>
+            <select id="wProto"><option value="0">MOOIS 1.0</option><option value="1">MOOIS 2.0</option></select></div>
+          <div class="row"><label class="k rwk" for="wBoard">Option board type</label><select id="wBoard" data-k="boardType"></select></div>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="rwReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
       </form>
     </div>
     <div class="panel changes" id="changes" style="margin-top:16px" hidden></div>
@@ -215,7 +257,7 @@ function render() {
   const a = $("alias"); a.textContent = "";
   st.aliases.forEach((name, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `${i + 1}  ${name}`; a.appendChild(o); });
   fill();
-  if (document.activeElement !== $("tot")) $("tot").value = st.tot;
+  fillWide();
   renderChanges();
 }
 
@@ -259,7 +301,7 @@ function renderChanges() {
   const box = $("changes");
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  if (st.tot !== st.wasTot) lines.push(`Time-out timer: ${st.wasTot} s → ${st.tot} s`);
+  for (const c of st.wideChanges || []) lines.push(c.replaceAll("->", "→"));
   st.modes.forEach(m => {
     const o = m.was; if (!o) return;
     const d = [];
@@ -329,12 +371,67 @@ $("download").onclick = () => {
 };
 window.addEventListener("beforeunload", e => { if (st && st.changed) e.preventDefault(); });
 
+function options(sel, list, keep) {
+  if (sel.options.length !== list.length) {
+    sel.textContent = "";
+    for (const v of list) { const o = document.createElement("option"); o.value = o.textContent = v; sel.appendChild(o); }
+  }
+  if (keep && ![...sel.options].some(o => o.value === keep)) {
+    const o = document.createElement("option"); o.value = o.textContent = keep; sel.appendChild(o);
+  }
+  sel.value = keep;
+}
+function radio(name, v) { for (const r of document.getElementsByName(name)) r.checked = r.value === String(v); }
+function radioVal(name) { const r = [...document.getElementsByName(name)].find(r => r.checked); return r ? r.value : null; }
+function fillWide() {
+  const w = st.wide, c = st.choices;
+  options($("wA"), c.buttons, w.buttonA); options($("wB"), c.buttons, w.buttonB); options($("wC"), c.buttons, w.buttonC);
+  options($("wScan"), c.scan, w.scanButton); options($("wBoard"), c.board, w.boardType);
+  radio("andStd", w.andStd ? 1 : 0); radio("startHigh", w.startHigh ? 1 : 0);
+  radio("green", w.green ? 1 : 0); radio("channels", w.channels); radio("monitor", w.monitor ? 1 : 0);
+  $("tot").value = w.tot; $("wRekey").checked = w.totRekey; $("wCSQ").checked = w.talkaroundCSQ; $("wHandset").checked = w.handset;
+  $("wProto").value = w.moois2 ? "1" : "0";
+  wideRules();
+}
+// The rules RSS applies on its F2 screen.
+function wideRules() {
+  const w = st.wide, btns = ["wA", "wB", "wC"].map(id => $(id).value);
+  ["wA", "wB", "wC"].forEach((id, i) => {
+    const was = [w.buttonA, w.buttonB, w.buttonC][i];
+    for (const o of $(id).options) o.disabled = o.value === "Talkaround" && was !== "Talkaround";
+    $(id).disabled = was === "Talkaround";
+    $(id).title = was === "Talkaround" ? "Talkaround: change this in RSS for now" : "";
+  });
+  const hilo = btns.includes("Hi/Low Power");
+  for (const r of document.getElementsByName("startHigh")) r.disabled = !hilo;
+  if (!hilo) radio("startHigh", 0);
+  $("startNote").hidden = hilo;
+  const ta = btns.includes("Talkaround");
+  $("wCSQ").disabled = !ta; if (!ta) $("wCSQ").checked = false;
+  const two = $("wProto").value === "1";
+  if (two) $("wBoard").value = "Full Serial Interface";
+  $("wBoard").disabled = two;
+}
+for (const id of ["wA", "wB", "wC", "wProto"]) $(id).addEventListener("change", wideRules);
+$("rwReset").onclick = () => fillWide();
 $("rwForm").onsubmit = async e => {
   e.preventDefault();
   const tot = Number($("tot").value);
-  if (!Number.isInteger(tot) || tot < 15 || tot > 255) { say("The time-out timer is 15–255 seconds.", "err"); return; }
-  try { await load(await post("/api/radiowide", { tot })); say(`Time-out timer set to ${tot} s. Save, or Write to radio.`, "ok"); }
-  catch (err) { say(err.message, "err"); }
+  if (!Number.isInteger(tot) || tot < 0 || tot > 255) { say("The time-out timer is 0–255 seconds.", "err"); return; }
+  const btns = ["wA", "wB", "wC"].map(id => $(id).value);
+  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++)
+    if (btns[i] === btns[j] && btns[i] !== st.choices.buttons[0]) { say(`Option buttons ${"ABC"[i]} and ${"ABC"[j]} are both ${btns[i]}.`, "err"); return; }
+  const body = {
+    buttonA: btns[0], buttonB: btns[1], buttonC: btns[2], scanButton: $("wScan").value,
+    andStd: radioVal("andStd") === "1", startHigh: radioVal("startHigh") === "1", tot,
+    totRekey: $("wRekey").checked, talkaroundCSQ: $("wCSQ").checked, handset: $("wHandset").checked,
+    green: radioVal("green") === "1", channels: Number(radioVal("channels")), monitor: radioVal("monitor") === "1",
+    moois2: $("wProto").value === "1", boardType: $("wBoard").value,
+  };
+  try {
+    await load(await post("/api/radiowide", body));
+    say("Radio wide updated. Save, or Write to radio.", "ok");
+  } catch (err) { say(err.message, "err"); }
 };
 
 // ---- Radio: read and write over the programming cable ----
