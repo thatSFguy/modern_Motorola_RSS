@@ -295,6 +295,7 @@ func TestUIModeOps(t *testing.T) {
 	mux.HandleFunc("POST /api/scan", ses.setScan)
 	mux.HandleFunc("POST /api/accessories", ses.setAcc)
 	mux.HandleFunc("POST /api/phones", ses.setPhones)
+	mux.HandleFunc("POST /api/signalling", ses.setSignalling)
 	h := localOnly(mux)
 
 	code, v := do(t, h, "POST", "/api/modeop", `{"op":"add"}`)
@@ -372,6 +373,10 @@ func TestUIModeOps(t *testing.T) {
 	}
 	if code, _ := do(t, h, "POST", "/api/phones", `[{"number":"12a","show":"Phone Entry"}]`); code != 400 {
 		t.Error("a phone number with a letter accepted")
+	}
+	// No signalling systems here: RSS cannot add one, nor can the UI.
+	if code, _ := do(t, h, "POST", "/api/signalling", `[{"access":"*"}]`); code != 400 {
+		t.Error("a signalling system added")
 	}
 	code, v = do(t, h, "POST", "/api/phones", `[]`)
 	if code != 200 || len(v["phones"].([]any)) != 0 {

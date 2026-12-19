@@ -27,7 +27,7 @@ Established from all 46 archives on the bench and 9 RSS 3.2 saves of the
 Mode screen's Add, Delete, Copy and Display Type (see `TestModesMatchRSS`).
 
 The blocks follow each other from 0x6C in this order: modes (0x2F), the
-optional 0x5A block, the optional phone list (0x40), aliases (0x5E), then
+optional signalling systems (0x5A), the optional phone list (0x40), aliases (0x5E), then
 the optional talkaround table.
 The radio-wide area points at them with big-endian radio addresses
 (codeplug offset + 0x2D80):
@@ -36,7 +36,7 @@ The radio-wide area points at them with big-endian radio addresses
 |---|---|
 | 0x5C–0x5D | End of the used space (codeplug offset) |
 | 0x5F–0x60 | Modes block (always 0x2DEC, i.e. 0x6C) |
-| 0x61–0x62 | The 0x5A block, 0 when there is none |
+| 0x61–0x62 | Signalling systems block (0x5A), 0 when there is none |
 | 0x63–0x64 | Phone list block (0x40), 0 when there is none |
 | 0x65–0x66 | 0 in every archive so far |
 | 0x67–0x68 | Alias block |
@@ -84,7 +84,31 @@ changed in each (RX and TX TPL at 67.0, 69.3 and 107.2 Hz; DPL 023, 043,
 with Motorola's codes) was read off RSS's Squelch Code list; the 84 DPL
 codes are a table in 1225RSS.DLL. Power and Local/Distance are greyed in
 RSS when an option button sets them; mrss refuses to change them then.
-Signalling and Phone systems need an option board and are not decoded.
+### Signalling systems (F6)
+
+From RSS 3.2 saves on 2026-12-19 of MM-RADIO, which has one DTMF/PHONE
+system (SG2–SG4, SG7, SGC–SGI, SGM: one field changed in each, all
+reproduced byte for byte). RSS cannot add a system: on the bench radio,
+which has none, F6 shows "No Signalling Systems Defined" and offers no Add,
+even with a Phone option button set. DCII and Generic need an option board.
+Block type 0x5A, slot 0x61, 22 bytes a system:
+
+| Byte | What |
+|---|---|
+| 0–1 | 0x29 0x00 in MM-RADIO; no field changed them |
+| 2 | Pause duration, 16.5 ms units (MM-RADIO 0x79 = 1.9965 s) |
+| 3 | Pretime, 16.5 ms units (0x1E = 0.495 s) |
+| 5 | 0x40 sidetone, 0x20 short sidetone |
+| 8–11 | Access code, up to 8 digits, packed as the phone list, 0xF padded |
+| 12–15 | Deaccess code, the same |
+| 16 | TX tone duration, 16.5 ms units (0x12 = 297 ms); 0 = continuous |
+| 17 | TX tone interval, 16.5 ms units (0x04 = 66 ms) |
+| 19 | 0x80 auto monitor, 0x10 do not override busy channel lockout |
+| 4, 6–7, 18, 20–21 | 0 in MM-RADIO |
+
+A mode's Phone Sys is byte 14 of its record: 0x40 for system 1, 0 for
+none (SGM). The RX/TX "Signalling Sys" fields on the Mode screen are for
+option-board systems and stay None.
 
 ### Phone List (F7)
 

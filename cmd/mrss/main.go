@@ -45,6 +45,11 @@ const usage = `usage:
                                      (N: 4 6 8 9 12 14; FUNCTION by unique prefix, e.g. pin4=csq)
   mrss phones ARCHIVE OUT ENTRY...|none   replace the Phone List: NUMBER, NUMBER:num
                                      (show the number) or NUMBER:alias=NAME; digits * #
+  mrss signalling ARCHIVE OUT KEY=VALUE...   edit DTMF/Phone system 1 (system=N for another):
+                                     access=* deaccess=# sidetone=on shortsidetone=on
+                                     automonitor=on nooverridebcl=on duration=297ms|continuous
+                                     interval=66ms pretime=0.495 pause=1.9965 (RSS cannot add one)
+  mrss phonesys ARCHIVE OUT MODE N   mode MODE uses DTMF/Phone system N as its Phone Sys (0: none)
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -82,6 +87,10 @@ func main() {
 		err = scanCmd(args)
 	case "phones":
 		err = phonesCmd(args)
+	case "signalling":
+		err = signallingCmd(args)
+	case "phonesys":
+		err = phoneSysCmd(args)
 	case "squelch":
 		err = squelchCmd(args)
 	case "options":
@@ -221,6 +230,11 @@ func show(args []string) error {
 	fmt.Println()
 	fmt.Println("Phone List (F7):")
 	for _, l := range phoneText(c) {
+		fmt.Println("  " + l)
+	}
+	fmt.Println()
+	fmt.Println("Signalling (F6):")
+	for _, l := range sigText(c) {
 		fmt.Println("  " + l)
 	}
 	fmt.Println()
@@ -954,5 +968,131 @@ func phonesCmd(args []string) error {
 			fmt.Println(l)
 		}
 		return nil
+	})
+}
+
+func sigText(c *codeplug.Codeplug) []string {
+	l := c.Signalling()
+	if len(l) == 0 {
+		return []string{"(none: RSS cannot add a system)"}
+	}
+	var out []string
+	for i, d := range l {
+		dur := fmt.Sprintf("%.1f ms", d.Duration*1000)
+		if d.Duration == 0 {
+			dur = "continuous"
+		}
+		var used []string
+		for _, m := range c.Modes() {
+			if m.PhoneSys() == i+1 {
+				used = append(used, strconv.Itoa(m.Index+1))
+			}
+		}
+		if len(used) == 0 {
+			used = []string{"none"}
+		}
+		out = append(out, fmt.Sprintf("%d  DTMF/PHONE  access %q  deaccess %q  (Phone Sys of modes: %s)", i+1, d.Access, d.Deaccess, strings.Join(used, " ")),
+			fmt.Sprintf("   TX tones %s, interval %.1f ms, pretime %.4f s, pause %.4f s", dur, d.Interval*1000, d.Pretime, d.Pause),
+			fmt.Sprintf("   sidetone %v, short sidetone %v, auto monitor %v, do not override BCL %v", d.Sidetone, d.ShortSidetone, d.AutoMonitor, d.NoOverrideBCL))
+	}
+	return out
+}
+
+func signallingCmd(args []string) error {
+	if len(args) < 3 {
+		return errors.New("signalling ARCHIVE OUT KEY=VALUE...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		l := c.Signalling()
+		n := 1
+		for _, kv := range args[2:] {
+			if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, "system") {
+				var err error
+				if n, err = strconv.Atoi(v); err != nil {
+					return fmt.Errorf("%q: give a number", kv)
+				}
+			}
+		}
+		if n < 1 || n > len(l) {
+			return fmt.Errorf("system %d: the codeplug has %d (RSS cannot add one)", n, len(l))
+		}
+		d := l[n-1]
+		for _, kv := range args[2:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("%q: give KEY=VALUE", kv)
+			}
+			lv := strings.ToLower(v)
+			onoff := func() (bool, error) {
+				switch lv {
+				case "on", "yes", "true":
+					return true, nil
+				case "off", "no", "false":
+					return false, nil
+				}
+				return false, fmt.Errorf("%q: give on or off", kv)
+			}
+			secs := func() (float64, error) {
+				if ms, ok := strings.CutSuffix(lv, "ms"); ok {
+					f, err := strconv.ParseFloat(ms, 64)
+					return f / 1000, err
+				}
+				return strconv.ParseFloat(strings.TrimSuffix(lv, "s"), 64)
+			}
+			var err error
+			switch strings.ToLower(k) {
+			case "system":
+			case "access":
+				d.Access = v
+			case "deaccess":
+				d.Deaccess = v
+			case "sidetone":
+				d.Sidetone, err = onoff()
+			case "shortsidetone":
+				d.ShortSidetone, err = onoff()
+			case "automonitor":
+				d.AutoMonitor, err = onoff()
+			case "nooverridebcl":
+				d.NoOverrideBCL, err = onoff()
+			case "duration":
+				if lv == "continuous" {
+					d.Duration = 0
+				} else {
+					d.Duration, err = secs()
+				}
+			case "interval":
+				d.Interval, err = secs()
+			case "pretime":
+				d.Pretime, err = secs()
+			case "pause":
+				d.Pause, err = secs()
+			default:
+				return fmt.Errorf("%q: unknown key", kv)
+			}
+			if err != nil {
+				return fmt.Errorf("%q: %w", kv, err)
+			}
+		}
+		if err := c.SetSignalling(n-1, d); err != nil {
+			return err
+		}
+		for _, l := range sigText(c) {
+			fmt.Println(l)
+		}
+		return nil
+	})
+}
+
+func phoneSysCmd(args []string) error {
+	if len(args) != 4 {
+		return errors.New("phonesys ARCHIVE OUT MODE N")
+	}
+	mode, err1 := strconv.Atoi(args[2])
+	n, err2 := strconv.Atoi(args[3])
+	if err1 != nil || err2 != nil {
+		return errors.New("phonesys ARCHIVE OUT MODE N: numbers")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		return c.SetPhoneSys(mode-1, n)
 	})
 }

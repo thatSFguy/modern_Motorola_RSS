@@ -6,7 +6,8 @@
 //	[type][count][check][count entries]
 //
 // and its bytes, check included, sum to zero mod 256. Known types:
-// 0x2F modes (channels), 15 bytes each; 0x5A (unknown), 22 bytes each;
+// 0x2F modes (channels), 15 bytes each; 0x5A signalling systems, 22 bytes
+// each; 0x40 the phone list, 10 bytes each;
 // 0x5E aliases, 8 characters each. See docs/CODEPLUG.md.
 package codeplug
 
@@ -20,12 +21,12 @@ import (
 const (
 	firstBlock = 0x6c
 
-	TypeModes   = 0x2f
-	TypeUnknown = 0x5a
-	TypeAliases = 0x5e
+	TypeModes      = 0x2f
+	TypeSignalling = 0x5a
+	TypeAliases    = 0x5e
 )
 
-var entrySize = map[byte]int{TypeModes: 15, TypeUnknown: 22, TypePhone: phoneLen, TypeAliases: 8}
+var entrySize = map[byte]int{TypeModes: 15, TypeSignalling: 22, TypePhone: phoneLen, TypeAliases: 8}
 
 // Block is one block of the codeplug.
 type Block struct {

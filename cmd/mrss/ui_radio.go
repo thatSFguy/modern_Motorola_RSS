@@ -463,3 +463,38 @@ func (s *session) setPhones(w http.ResponseWriter, r *http.Request) {
 	s.a = &work
 	reply(w, s.state(), nil)
 }
+
+// setSignalling takes the whole list of systems; RSS cannot add or remove
+// one, so the count must match.
+func (s *session) setSignalling(w http.ResponseWriter, r *http.Request) {
+	var list []codeplug.DTMF
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&list); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.a == nil {
+		reply(w, nil, errors.New("no archive open"))
+		return
+	}
+	work := *s.a
+	c, err := codeplug.Parse(work.Codeplug[:])
+	if err == nil && len(list) != len(c.Signalling()) {
+		err = fmt.Errorf("the codeplug has %d signalling systems; RSS cannot add or remove one", len(c.Signalling()))
+	}
+	for i := 0; err == nil && i < len(list); i++ {
+		if list[i] != c.Signalling()[i] {
+			err = c.SetSignalling(i, list[i])
+		}
+	}
+	if err == nil {
+		_, err = codeplug.Parse(work.Codeplug[:])
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.a = &work
+	reply(w, s.state(), nil)
+}

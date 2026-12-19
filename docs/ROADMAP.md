@@ -12,18 +12,17 @@ setting changed, and is reproduced byte for byte by the tests
 (`MRSS_RSS_ARCHIVES`): frequencies, channel spacing, aliases, the whole
 Radio Wide screen with Talkaround, the Mode screen (add, delete, copy,
 Display Type, squelch TPL/DPL/INV.DPL, TX inhibit / busy lockout, X-Pand,
-power, Local/Distance), the Scan screen, External Accessories and the
-Phone List. Read and write work on Linux
+power, Local/Distance), the Scan screen, External Accessories, the
+Phone List and Signalling (DTMF/PHONE systems, Phone Sys). Every RSS
+screen that works without an option board is covered. Read and write work on Linux
 and Windows. The UI opens the browser on start.
 
 ## Next
 
-1. Signalling (F6): MM-RADIO has one DTMF/PHONE system, which looks like
-   the 0x5A block; DCII and Generic need an option board.
-2. Address slot 0x65.
-3. On the radio: check a new mode, a squelch tone and the scan list on the
+1. Address slot 0x65, and bytes 0–1 of a signalling system (0x29 0x00).
+2. On the radio: check a new mode, a squelch tone and the scan list on the
    bench radio.
-4. The radio may check more than RSS's block sums: read CHECKCHECKSUMS
+3. The radio may check more than RSS's block sums: read CHECKCHECKSUMS
    before trusting writes of layouts RSS never made.
 
 ## UI

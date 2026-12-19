@@ -1,6 +1,7 @@
 package codeplug_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -48,7 +49,8 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 			"MX01", "MX02", "MX03", "MX04", "MX05", "MX06", "MX07", "MX08", "MX09", "MX10", "MX11",
 			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21",
 			"MCUST", "MZ1", "MZ2", "MZ3",
-			"MPH3", "MPA", "MPB", "MPD", "MPE", "MPF", "MPG", "MPN", "MPN2", "MPN3", "MPN4", "MPS", "MPB2", "MP0", "MPMAX":
+			"MPH3", "MPA", "MPB", "MPD", "MPE", "MPF", "MPG", "MPN", "MPN2", "MPN3", "MPN4", "MPS", "MPB2", "MP0", "MPMAX",
+			"SG2", "SG3", "SG4", "SG7", "SGC", "SGD", "SGE", "SGF", "SGG", "SGH", "SGI", "SGM", "MBPH":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -289,6 +291,16 @@ func TestModesMatchRSS(t *testing.T) {
 	set := func(i int, f func(*codeplug.Phone)) func(*codeplug.Codeplug) error {
 		return ph(func(l []codeplug.Phone) []codeplug.Phone { f(&l[i]); return l })
 	}
+	sg := func(f func(*codeplug.DTMF)) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error {
+			l := c.Signalling()
+			if len(l) != 1 {
+				return fmt.Errorf("%d systems", len(l))
+			}
+			f(&l[0])
+			return c.SetSignalling(0, l[0])
+		}
+	}
 	def := codeplug.Phone{Number: "0123456789", Show: "Phone Entry"}
 	cases = append(cases, []struct {
 		base, want string
@@ -305,6 +317,19 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MPH3", "MPN3", set(0, func(p *codeplug.Phone) { p.Show = "Phone Num" })},
 		{"MPH3", "MPN4", set(1, func(p *codeplug.Phone) { p.Show = "Phone Num" })},
 		{"MPH3", "MPE", ph(func(l []codeplug.Phone) []codeplug.Phone { return l[:2] })},
+		// Signalling (F6): MM-RADIO's one DTMF/PHONE system.
+		{"MM-RADIO", "SG2", sg(func(d *codeplug.DTMF) { d.Sidetone = true })},
+		{"MM-RADIO", "SG3", sg(func(d *codeplug.DTMF) { d.ShortSidetone = true })},
+		{"MM-RADIO", "SG4", sg(func(d *codeplug.DTMF) { d.AutoMonitor = true })},
+		{"MM-RADIO", "SGC", sg(func(d *codeplug.DTMF) { d.NoOverrideBCL = false })},
+		{"MM-RADIO", "SGD", sg(func(d *codeplug.DTMF) { d.Duration = 0 })},
+		{"MM-RADIO", "SG7", sg(func(d *codeplug.DTMF) { d.Duration = 0.0825 })},
+		{"MM-RADIO", "SGE", sg(func(d *codeplug.DTMF) { d.Interval = 0.0825 })},
+		{"MM-RADIO", "SGF", sg(func(d *codeplug.DTMF) { d.Pretime = 0.5115 })},
+		{"MM-RADIO", "SGG", sg(func(d *codeplug.DTMF) { d.Pause = 2.013 })},
+		{"MM-RADIO", "SGH", sg(func(d *codeplug.DTMF) { d.Access = "12*#0" })},
+		{"MM-RADIO", "SGI", sg(func(d *codeplug.DTMF) { d.Deaccess = "9" })},
+		{"MM-RADIO", "SGM", func(c *codeplug.Codeplug) error { return c.SetPhoneSys(0, 1) }},
 		{"MREAD", "MPMAX", ph(func([]codeplug.Phone) []codeplug.Phone {
 			l := make([]codeplug.Phone, codeplug.MaxPhones)
 			for i := range l {

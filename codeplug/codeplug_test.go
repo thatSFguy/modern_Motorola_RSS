@@ -430,7 +430,7 @@ func benchLayout(t *testing.T) ([]byte, *Codeplug) {
 		switch b.Type {
 		case TypeModes:
 			c.putBE16(0x5f, radioBase+b.At)
-		case TypeUnknown:
+		case TypeSignalling:
 			c.putBE16(0x61, radioBase+b.At)
 		case TypeAliases:
 			c.putBE16(0x67, radioBase+b.At)

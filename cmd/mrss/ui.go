@@ -80,6 +80,7 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/scan", s.setScan)
 	mux.HandleFunc("POST /api/accessories", s.setAcc)
 	mux.HandleFunc("POST /api/phones", s.setPhones)
+	mux.HandleFunc("POST /api/signalling", s.setSignalling)
 	mux.HandleFunc("GET /api/ports", s.ports)
 	mux.HandleFunc("GET /api/job", s.getJob)
 	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
@@ -148,6 +149,7 @@ type modeJSON struct {
 	RXSq       codeplug.Squelch     `json:"rxSq"`
 	TXSq       codeplug.Squelch     `json:"txSq"`
 	Options    codeplug.ModeOptions `json:"options"`
+	PhoneSys   int                  `json:"phoneSys"`
 	Raw        string               `json:"raw"`
 	Changed    bool                 `json:"changed"`
 	Was        *wasJSON             `json:"was,omitempty"`   // as opened, when changed
@@ -156,13 +158,14 @@ type modeJSON struct {
 }
 
 type wasJSON struct {
-	Alias   string               `json:"alias"`
-	RX      string               `json:"rx"`
-	TX      string               `json:"tx"`
-	Narrow  bool                 `json:"narrow"`
-	RXSq    string               `json:"rxSq"`
-	TXSq    string               `json:"txSq"`
-	Options codeplug.ModeOptions `json:"options"`
+	Alias    string               `json:"alias"`
+	RX       string               `json:"rx"`
+	TX       string               `json:"tx"`
+	Narrow   bool                 `json:"narrow"`
+	RXSq     string               `json:"rxSq"`
+	TXSq     string               `json:"txSq"`
+	Options  codeplug.ModeOptions `json:"options"`
+	PhoneSys int                  `json:"phoneSys"`
 }
 
 type stateJSON struct {
@@ -184,6 +187,8 @@ type stateJSON struct {
 	Phones       []codeplug.Phone      `json:"phones"`
 	PhoneChanges []string              `json:"phoneChanges,omitempty"`
 	MaxPhones    int                   `json:"maxPhones"`
+	Signalling   []codeplug.DTMF       `json:"signalling"`
+	SigChanges   []string              `json:"sigChanges,omitempty"`
 	Scan         *codeplug.Scan        `json:"scan,omitempty"`
 	ScanChanges  []string              `json:"scanChanges,omitempty"`
 	ScanOK       bool                  `json:"scanOK"`            // RSS would open the Scan screen (a scan button is set)
@@ -213,6 +218,10 @@ func (s *session) state() stateJSON {
 	acc := c.Accessories()
 	st.Acc, st.AccChanges = &acc, codeplug.AccChanges(oc.Accessories(), acc)
 	st.Phones, st.PhoneChanges, st.MaxPhones = c.Phones(), codeplug.PhoneChanges(oc, c), codeplug.MaxPhones
+	st.Signalling, st.SigChanges = c.Signalling(), codeplug.SignallingChanges(oc.Signalling(), c.Signalling())
+	if st.Signalling == nil {
+		st.Signalling = []codeplug.DTMF{}
+	}
 	if st.Phones == nil {
 		st.Phones = []codeplug.Phone{}
 	}
@@ -237,7 +246,7 @@ func (s *session) state() stateJSON {
 	for i, m := range ms {
 		mj := modeJSON{N: i + 1, AliasIndex: m.AliasIndex, Alias: m.Alias,
 			RX: freqText(m.RX), TX: freqText(m.TX), Narrow: m.Narrow, RXSq: m.RXSq, TXSq: m.TXSq,
-			Options: m.ModeOptions, Raw: fmt.Sprintf("% x", m.Raw)}
+			Options: m.ModeOptions, PhoneSys: m.PhoneSys(), Raw: fmt.Sprintf("% x", m.Raw)}
 		if from[i] < 0 || from[i] >= len(om) {
 			mj.Changed, mj.Added = true, true
 		} else {
@@ -248,7 +257,7 @@ func (s *session) state() stateJSON {
 			if string(m.Raw[1:]) != string(was.Raw[1:]) || m.Alias != was.Alias || (m.AliasIndex < 0) != (was.AliasIndex < 0) {
 				mj.Changed = true
 				mj.Was = &wasJSON{was.Alias, freqText(was.RX), freqText(was.TX), was.Narrow,
-					was.RXSq.String(), was.TXSq.String(), was.ModeOptions}
+					was.RXSq.String(), was.TXSq.String(), was.ModeOptions, was.PhoneSys()}
 			}
 			if from[i] != i {
 				mj.WasN = from[i] + 1
@@ -315,6 +324,7 @@ type modeEdit struct {
 	RXSq       *codeplug.Squelch     `json:"rxSq"`
 	TXSq       *codeplug.Squelch     `json:"txSq"`
 	Options    *codeplug.ModeOptions `json:"options"`
+	PhoneSys   *int                  `json:"phoneSys"`
 }
 
 var tplNames = func() []string {
@@ -377,6 +387,11 @@ func (s *session) editMode(w http.ResponseWriter, r *http.Request) {
 		}
 		if e.Options != nil && *e.Options != ms[i].ModeOptions {
 			if err := c.SetOptions(i, *e.Options); err != nil {
+				return err
+			}
+		}
+		if e.PhoneSys != nil && *e.PhoneSys != ms[i].PhoneSys() {
+			if err := c.SetPhoneSys(i, *e.PhoneSys); err != nil {
 				return err
 			}
 		}

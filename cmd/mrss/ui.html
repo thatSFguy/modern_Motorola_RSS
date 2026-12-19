@@ -128,6 +128,7 @@
     <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnAcc" aria-controls="tabAcc" aria-selected="false" tabindex="-1">Accessories <span class="dot" id="dotAcc" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnPhone" aria-controls="tabPhone" aria-selected="false" tabindex="-1">Phone list <span class="dot" id="dotPhone" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnSig" aria-controls="tabSig" aria-selected="false" tabindex="-1">Signalling <span class="dot" id="dotSig" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnScan" aria-controls="tabScan" aria-selected="false" tabindex="-1">Scan <span class="dot" id="dotScan" hidden title="changed">•</span></button>
   </div>
   <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
@@ -193,6 +194,7 @@
             <label><input type="radio" name="ld" id="ldLocal"> Local</label>
             <label><input type="radio" name="ld" id="ldDist"> Distance</label>
           </div>
+          <div class="row" id="phoneSysRow"><label class="k" for="phoneSys" id="phoneSysLabel">Phone Sys</label> <select id="phoneSys"></select></div>
           <p class="note" id="optNote"></p>
         </fieldset>
         <p class="note">The radio is rated 150–174 MHz; frequencies must sit on a 2.5 or 6.25 kHz step.</p>
@@ -297,6 +299,19 @@
         <div class="listbar"><button type="button" id="phAdd">Add</button> <span class="note" id="phCount"></span></div>
         <div class="actions">
           <button type="button" id="phReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section id="tabSig" role="tabpanel" aria-labelledby="tabBtnSig" hidden>
+    <div class="panel">
+      <form id="sgForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px" id="sgHead">Signalling systems <span class="note">(RSS F6)</span></h2>
+        <p class="note" id="sgNone">This codeplug has no signalling systems. RSS cannot add one, so neither does mrss; DCII and Generic systems need an option board.</p>
+        <div id="sgSystems"></div>
+        <div class="actions" id="sgActions">
+          <button type="button" id="sgReset">Reset form</button>
           <button type="submit" class="primary">Apply</button>
         </div>
       </form>
@@ -434,6 +449,7 @@ function render() {
   fillScan();
   fillAcc();
   fillPhones(st.phones);
+  fillSig();
   renderChanges();
 }
 
@@ -448,6 +464,9 @@ function fill() {
   sqFill("rx", m.rxSq); sqFill("tx", m.txSq);
   const o = m.options;
   $("busy").checked = o.busyInhibit; $("xpand").checked = o.xpand; busyLabel();
+  const ps = $("phoneSys"); ps.textContent = "";
+  ["None, #0", ...st.signalling.map((_, i) => `DTMF/Phone, #${i + 1}`)].forEach((t, i) => { const x = document.createElement("option"); x.value = i; x.textContent = t; ps.appendChild(x); });
+  ps.value = m.phoneSys; $("phoneSysRow").hidden = !st.signalling.length && !m.phoneSys;
   $("pHigh").checked = o.powerHigh; $("pLow").checked = !o.powerHigh;
   $("ldLocal").checked = o.local; $("ldDist").checked = !o.local;
   const pb = buttonsHave("Hi/Low Power"), lb = buttonsHave("Local/Distance");
@@ -501,10 +520,11 @@ function renderChanges() {
   $("dotScan").hidden = !(st.scanChanges || []).length;
   $("dotAcc").hidden = !(st.accChanges || []).length;
   $("dotPhone").hidden = !(st.phoneChanges || []).length;
+  $("dotSig").hidden = !(st.sigChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.phoneChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.phoneChanges || []), ...(st.sigChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -521,6 +541,7 @@ function renderChanges() {
     if (wo.busyInhibit !== no.busyInhibit) d.push(`busy inhibit ${on(wo.busyInhibit)} → ${on(no.busyInhibit)}`);
     if (wo.xpand !== no.xpand) d.push(`X-Pand ${on(wo.xpand)} → ${on(no.xpand)}`);
     if (wo.powerHigh !== no.powerHigh) d.push(`power ${wo.powerHigh ? "high" : "low"} → ${no.powerHigh ? "high" : "low"}`);
+    if (o.phoneSys !== m.phoneSys) d.push(`Phone Sys #${o.phoneSys} → #${m.phoneSys}`);
     if (wo.local !== no.local) d.push(`${wo.local ? "local" : "distance"} → ${no.local ? "local" : "distance"}`);
     lines.push(`Mode ${m.n}${m.wasN ? " (was " + m.wasN + ")" : ""} ${m.alias}: ${d.join("; ") || "other settings changed"}`);
   });
@@ -553,7 +574,8 @@ $("form").onsubmit = async e => {
   const av = $("alias").value;
   const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: av === "new" ? m.aliasIndex : +av,
     rxSq: sqRead("rx"), txSq: sqRead("tx"),
-    options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: $("ldLocal").checked } };
+    options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: $("ldLocal").checked },
+    phoneSys: Number($("phoneSys").value) };
   const name = $("aliasName").value.trim().toUpperCase();
   if (av === "new") {
     if (!name) { say("Type a name for the new alias.", "err"); return; }
@@ -737,6 +759,47 @@ $("phForm").onsubmit = async e => {
   } catch (err) { say(err.message, "err"); }
 };
 
+// ---- Signalling systems (RSS F6): edit the DTMF/PHONE systems there are ----
+const SG_TIMES = [["duration", "TX tone duration", "ms"], ["interval", "TX tone interval", "ms"], ["pretime", "Pretime", "s"], ["pause", "Pause duration", "s"]];
+const SG_FLAGS = [["sidetone", "Sidetone"], ["shortSidetone", "Short sidetone"], ["autoMonitor", "Auto monitor"], ["noOverrideBCL", "Do not override BCL"]];
+function fillSig() {
+  const box = $("sgSystems"); box.textContent = "";
+  $("sgNone").hidden = st.signalling.length > 0; $("sgActions").hidden = !st.signalling.length;
+  st.signalling.forEach((d, i) => {
+    const used = st.modes.filter(m => m.phoneSys === i + 1).map(m => m.n);
+    const fs = document.createElement("fieldset"); fs.dataset.i = i;
+    fs.innerHTML = `<legend>System ${i + 1}: DTMF/PHONE <span class="note">(Phone Sys of modes: ${used.join(", ") || "none"})</span></legend>` +
+      `<div class="row"><label class="k rwk">Access</label><input class="access" maxlength="8" pattern="[0-9*#]{0,8}" style="width:8em">` +
+      ` <label class="k rwk">Deaccess</label><input class="deaccess" maxlength="8" pattern="[0-9*#]{0,8}" style="width:8em"></div>` +
+      `<div class="row">${SG_FLAGS.map(([k, l]) => `<label><input type="checkbox" class="${k}"> ${l}</label>`).join(" ")}</div>` +
+      `<div class="row"><label><input type="checkbox" class="continuous"> Continuous tones</label></div>` +
+      SG_TIMES.map(([k, l, u]) => `<div class="row"><label class="k rwk">${l}</label><input type="number" class="${k}" step="${u === "ms" ? 16.5 : 0.0165}" min="0" style="width:7em"> ${u}</div>`).join("");
+    const q = c => fs.querySelector("." + c);
+    q("access").value = d.access; q("deaccess").value = d.deaccess;
+    for (const [k] of SG_FLAGS) q(k).checked = d[k];
+    for (const [k, , u] of SG_TIMES) q(k).value = u === "ms" ? +(d[k] * 1000).toFixed(1) : d[k];
+    q("continuous").checked = d.duration === 0;
+    const sync = () => { q("duration").disabled = q("continuous").checked; if (q("continuous").checked) q("duration").value = 0; else if (!+q("duration").value) q("duration").value = 297; };
+    q("continuous").onchange = sync; q("duration").disabled = q("continuous").checked;
+    box.appendChild(fs);
+  });
+}
+$("sgReset").onclick = fillSig;
+$("sgForm").onsubmit = async e => {
+  e.preventDefault();
+  const list = [...$("sgSystems").querySelectorAll("fieldset")].map(fs => {
+    const q = c => fs.querySelector("." + c), d = { access: q("access").value.trim(), deaccess: q("deaccess").value.trim() };
+    for (const [k] of SG_FLAGS) d[k] = q(k).checked;
+    for (const [k, , u] of SG_TIMES) d[k] = Number(q(k).value) / (u === "ms" ? 1000 : 1);
+    if (q("continuous").checked) d.duration = 0;
+    return d;
+  });
+  try {
+    await load(await post("/api/signalling", list));
+    say("Signalling updated. Save, or Write to radio.", "ok");
+  } catch (err) { say(err.message, "err"); }
+};
+
 // ---- Scan (RSS F8) ----
 function fillScan() {
   const sc = st.scan;
@@ -875,7 +938,7 @@ $("copyMode").onclick = () => {
 };
 
 // ---- Tabs: Channels and Radio wide ----
-const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnPhone", "tabPhone"], ["tabBtnScan", "tabScan"]];
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnPhone", "tabPhone"], ["tabBtnSig", "tabSig"], ["tabBtnScan", "tabScan"]];
 function showTab(btnId, focus) {
   for (const [b, p] of TABS) {
     const on = b === btnId;
@@ -904,6 +967,9 @@ const BUTTONS_HELP = [
   "Volume Set: hold to open the speaker and set the volume. Mon/VolSet: press to monitor (hear everything on the channel, tone or not); hold for volume set. Hi/Low Power: toggles high and low power (about 45 W and 25 W on a VHF mobile) and overrides each mode's power setting. Phone Repertoire: the phone dial list, for phone interconnect. LCD BackLight: toggles the display light.",
 ];
 const INFO = [
+  ["#sgHead", ["A DTMF/PHONE system holds how the radio sends DTMF for phone calls: the access code sent to open a phone line and the deaccess code to hang up, tone length and spacing, and the delays around them.",
+    "Times move in 16.5 ms steps, as in RSS. Sidetone lets you hear the tones; Do not override BCL keeps busy channel lockout in force while dialling."]],
+  ["#phoneSysLabel", ["The DTMF/PHONE signalling system this mode dials with (Signalling tab). None turns phone dialling off on this mode."]],
   ["#phHead", ["Numbers the radio can dial as DTMF from its phone list (repertoire), up to 16 digits each: 0–9, * and #.",
     "Using it needs a Phone Repertoire option button (Radio wide tab) and a DTMF/Phone signalling system on the mode, which needs an option board; without them the list is stored but unused."]],
   ["#phShowHead", ["What the display shows while you pick the entry: its entry number, the number itself, or one of the alias names. An alias a phone entry shows stays in the alias table."]],
@@ -1004,6 +1070,7 @@ else if (location.hash === "#channels") showTab("tabBtnChannels");
 else if (location.hash === "#scan") showTab("tabBtnScan");
 else if (location.hash === "#accessories") showTab("tabBtnAcc");
 else if (location.hash === "#phones") showTab("tabBtnPhone");
+else if (location.hash === "#signalling") showTab("tabBtnSig");
 else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});
