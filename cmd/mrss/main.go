@@ -16,7 +16,12 @@ import (
 	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
 )
 
+// version is set by the release build (-ldflags "-X main.version=v1.2.3").
+var version = "dev"
+
 const usage = `usage:
+  mrss                           the browser UI (same as mrss ui), for double-clicking
+  mrss version                   which release this is
   mrss info ARCHIVE...           serial, model, date and comment
   mrss show ARCHIVE              every mode: alias, RX, TX, channel spacing
   mrss narrow ARCHIVE OUT MODE...  set modes to 12.5 kHz spacing, write a new archive
@@ -66,7 +71,15 @@ const usage = `usage:
 `
 
 func main() {
-	if len(os.Args) < 2 || (len(os.Args) < 3 && os.Args[1] != "ui") {
+	if len(os.Args) == 1 {
+		// Started with no arguments, as a double-click does: open the UI.
+		os.Args = append(os.Args, "ui")
+	}
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "-version" || os.Args[1] == "--version") {
+		fmt.Println("mrss", version)
+		return
+	}
+	if len(os.Args) < 3 && os.Args[1] != "ui" {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
