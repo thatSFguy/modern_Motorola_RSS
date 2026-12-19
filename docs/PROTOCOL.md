@@ -1,9 +1,10 @@
 # Radio protocol
 
-Reading is confirmed: on 2026-12-19, RSS 3.2 read an M1225 (M43DGC90J2AA)
-while its serial I/O was traced, and then `mrss read` read the same radio
-and matched RSS's archive byte for byte. Writing has not been captured
-yet. Everything below is from that capture unless marked otherwise.
+On 2026-12-19, RSS 3.2 read an M1225 (M43DGC90J2AA) and then programmed
+it (time-out timer 60 → 15 s) while its serial I/O was traced. `mrss read`
+reads the same radio and matches RSS's archive byte for byte; a read after
+RSS's write showed only 0x43 and its check byte 0x6B changed. mrss does
+not write yet. Everything below is from those captures.
 
 ## Link
 
@@ -32,6 +33,7 @@ digits each, where a digit is '0'+n (so A–F are `: ; < = > ?`):
 | 0x79 | Read n−1 bytes at addr (n−1 ≤ 48) | `00 79 n addr` | `00 38 n addr 00 data…` |
 | 0x2E | Change speed | `00 2E 02 0000 00 19` | ack, then 9600 baud |
 | 0x23 | End the session | `00 23 00 0000` | ack, then a single 0x00 |
+| 0x59 | Write n−1 bytes at addr (RSS: 16) | `00 59 n addr 00 data…` | ack |
 
 ack is `00 24 00 0000`.
 
@@ -44,11 +46,25 @@ ack is `00 24 00 0000`.
    RSS archives (codeplug offset = address − 0x2D80).
 4. 0x23.
 
+## A write ("Program"), as RSS does it
+
+RSS reads the radio first (as above), then:
+
+1. "Verifying radio", at 1200 without a hello: reads 10 bytes at 0x2D80
+   (the serial number), then single bytes at 0x2D8B, 0x2D8C, 0x2D8D and
+   0x103F. It checks they match what it is about to write: a codeplug
+   from another radio is refused.
+2. 0x21, the two single-byte reads again, 0x2E 0x19, 9600.
+3. Writes 16 bytes at a time from 0x2DBA to 0x2FFF (codeplug 0x3A–0x27F;
+   the last frame is 6 bytes), each acked. Bytes 0x00–0x39 (serial
+   number, model, and what look like alignment values) are never written.
+4. 0x23. The whole write took about 140 s at RSS's byte-at-a-time pace.
+
 ## Not yet known
 
-- Writing: capture RSS programming the radio the same way (Linux 86Box
-  under `strace -f -P /dev/ttyUSB0`). Until then mrss writes nothing to a
-  radio.
+- What RSS does if a write frame is not acked; the capture has none.
+- How RSS's own check of the result works, if any: it did not read the
+  codeplug back after writing. Read it back yourself (`mrss read`).
 - The archive's model number: RSS writes it in the trailer, but how it is
   derived from the codeplug is not decoded. mrss knows the bytes 0x0A–0x0C
   seen with three models, and otherwise asks for `-model`.

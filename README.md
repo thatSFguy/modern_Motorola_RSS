@@ -23,7 +23,7 @@ RSS's own archive files, so the two stay interchangeable.
 | Time-out timer (`mrss tot`), the radio-wide check byte | **Done**: matches what RSS 3.2 writes byte for byte |
 | Power, buttons, the 0x5A block | Not decoded |
 | Read a radio (`mrss read PORT OUT`) | **Done** (Linux; Windows builds but is untested). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
-| Write a radio | Not started: needs a capture of RSS programming. Program from RSS for now |
+| Write a radio | Protocol captured from RSS (docs/PROTOCOL.md); not in mrss yet. Program from RSS for now |
 
 ## Try it
 
