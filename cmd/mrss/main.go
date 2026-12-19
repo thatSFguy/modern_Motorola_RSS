@@ -18,6 +18,8 @@ const usage = `usage:
   mrss narrow ARCHIVE OUT MODE...  set modes to 12.5 kHz spacing, write a new archive
   mrss wide ARCHIVE OUT MODE...    set modes to 20/25/30 kHz spacing
                                  (MODE is a number from show, or an alias)
+  mrss set ARCHIVE OUT MODE RX [TX]   retune a mode (MHz; TX defaults to RX, 0 = receive only)
+  mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)
@@ -39,6 +41,10 @@ func main() {
 		err = spacing(args, true)
 	case "wide":
 		err = spacing(args, false)
+	case "set":
+		err = setFreq(args)
+	case "alias":
+		err = setAlias(args)
 	case "dump":
 		err = dump(args)
 	case "decrypt":
@@ -236,4 +242,85 @@ func newKey() byte {
 		rand.Read(b[:])
 	}
 	return b[0]
+}
+
+// edit loads an archive, applies fn to its codeplug, and writes OUT.
+func edit(in, out string, fn func(*codeplug.Codeplug, []codeplug.Mode) error) error {
+	if _, err := os.Stat(out); err == nil {
+		return fmt.Errorf("%s exists: not overwriting", out)
+	}
+	a, err := load(in)
+	if err != nil {
+		return err
+	}
+	if err := vhf(a); err != nil {
+		return err
+	}
+	c, err := codeplug.Parse(a.Codeplug[:])
+	if err != nil {
+		return err
+	}
+	if err := fn(c, c.Modes()); err != nil {
+		return err
+	}
+	if _, err := codeplug.Parse(a.Codeplug[:]); err != nil {
+		return fmt.Errorf("edit left a bad codeplug, nothing written: %w", err)
+	}
+	return os.WriteFile(out, a.Encode(newKey()), 0o644)
+}
+
+func parseMHz(s string) (int64, error) {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a frequency in MHz", s)
+	}
+	return int64(f*1e6 + 0.5), nil
+}
+
+func setFreq(args []string) error {
+	if len(args) < 4 {
+		return fmt.Errorf("set needs ARCHIVE OUT MODE RX [TX]")
+	}
+	rx, err := parseMHz(args[3])
+	if err != nil {
+		return err
+	}
+	tx := rx
+	if len(args) > 4 {
+		if tx, err = parseMHz(args[4]); err != nil {
+			return err
+		}
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		for _, f := range []int64{rx, tx} {
+			if f != 0 && !codeplug.InBand(f) {
+				fmt.Fprintf(os.Stderr, "warning: %s MHz is outside 150-174 MHz; RSS calls that out of range\n", mhz(f))
+			}
+		}
+		if err := c.SetFreq(i, rx, tx); err != nil {
+			return err
+		}
+		fmt.Printf("mode %d %s: rx %s tx %s\n", i+1, ms[i].Alias, mhz(rx), mhz(tx))
+		return nil
+	})
+}
+
+func setAlias(args []string) error {
+	if len(args) != 4 {
+		return fmt.Errorf("alias needs ARCHIVE OUT MODE NAME")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		if ms[i].AliasIndex < 0 {
+			return fmt.Errorf("mode %d has no alias", i+1)
+		}
+		return c.SetAlias(ms[i].AliasIndex, strings.ToUpper(args[3]))
+	})
 }
