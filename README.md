@@ -6,6 +6,11 @@ that programs the M1225 mobile, the P1225 portable and the R1225 repeater.
 Today it only runs in a Windows 98 VM, such as 86Box with the serial port
 passed through.
 
+**Supported radio:** the Radius **M1225 mobile**, VHF 150–174 MHz (model
+M43…; tested on an M43DGC90J2AA). RSS 1225 also covers the P1225
+portable, the R1225 repeater and UHF M1225s; mrss does not support those
+yet and refuses their archives.
+
 The goal is one Go program, standard library only, that reads a radio,
 shows and edits its channels and options, writes it back, and opens and saves
 RSS's own archive files, so the two stay interchangeable.
@@ -23,6 +28,24 @@ RSS's own archive files, so the two stay interchangeable.
 | Radio Wide (F2): option buttons, scan button, mute type, start-up power, time-out timer, rekey, handset, display colour, channels, power-up mode, option board (`mrss radiowide`, `mrss tot`) | **Done**: 24 archives RSS 3.2 saved, one field changed in each, are reproduced byte for byte. Not done: giving a button Talkaround (RSS builds a table mrss does not yet); use RSS for that |
 | Read a radio (`mrss read PORT OUT`) | **Done** (Linux; Windows builds but is untested). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
 | Write a radio (`mrss write PORT ARCHIVE`) | **Done** (Linux; Windows untested). Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
+
+## Speed: mrss against RSS
+
+Same radio, same Belkin cable, 2026-12-19.
+
+| | RSS 3.2 (Windows 98 in 86Box) | mrss (Linux) |
+|---|---|---|
+| Read the radio | 41 s | **5.6 s** (3 s of it transferring) |
+| Write the radio | 186 s: 41 s "Verifying radio", then 140 s writing. No read-back | **17.5 s**, including a full backup read before and a read-back after |
+
+RSS was timed from its serial traffic, captured with strace on 86Box: its
+first frame to its last, not counting time in menus. mrss was timed with
+`time` on the whole command, from opening the port to closing it. Both
+speak the same protocol at 9600 baud. In the trace RSS switches the port
+back to 1200 baud between reads, and takes about 4 s per 16-byte write
+frame, which needs about 0.05 s on the wire (whether that is RSS or the
+emulated Windows 98 is not known). mrss stays at 9600 and sends each frame
+as soon as the radio acknowledges the last.
 
 ## Try it
 
