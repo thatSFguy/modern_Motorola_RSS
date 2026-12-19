@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -381,5 +382,32 @@ func TestUIModeOps(t *testing.T) {
 	code, v = do(t, h, "POST", "/api/phones", `[]`)
 	if code != 200 || len(v["phones"].([]any)) != 0 {
 		t.Fatalf("no phones: %d %v", code, v)
+	}
+}
+
+func TestSettingsJSON(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "MTEST")
+	if err := os.WriteFile(p, testArchive(t), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := settingsJSON([]string{p}, &b); err != nil {
+		t.Fatal(err)
+	}
+	var d map[string]any
+	if err := json.Unmarshal(b.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"serial", "tot_s", "accessories", "modes", "radio_wide", "scan", "phones", "signalling"} {
+		if _, ok := d[k]; !ok {
+			t.Errorf("no %q in %s", k, b.String())
+		}
+	}
+	m := d["modes"].([]any)[0].(map[string]any)
+	if m["rx_hz"].(float64) <= 0 || m["n"] != 1.0 {
+		t.Errorf("mode 1: %v", m)
+	}
+	if _, ok := d["accessories"].(map[string]any)["rxUnmuted"]; !ok {
+		t.Error("no accessories.rxUnmuted")
 	}
 }

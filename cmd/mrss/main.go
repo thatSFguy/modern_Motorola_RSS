@@ -3,8 +3,10 @@ package main
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strconv"
@@ -43,6 +45,8 @@ const usage = `usage:
                                      rxaudio=flat|muted extmic=on|off txflat=pre|post
                                      pinN=FUNCTION pinN.dir=in|out pinN.debounce=on pinN.level=high
                                      (N: 4 6 8 9 12 14; FUNCTION by unique prefix, e.g. pin4=csq)
+  mrss settings ARCHIVE                print the archive's settings as JSON (read only; for other
+                                     programs, such as a Plexport node's dashboard)
   mrss phones ARCHIVE OUT ENTRY...|none   replace the Phone List: NUMBER, NUMBER:num
                                      (show the number) or NUMBER:alias=NAME; digits * #
   mrss signalling ARCHIVE OUT KEY=VALUE...   edit DTMF/Phone system 1 (system=N for another):
@@ -73,6 +77,8 @@ func main() {
 		err = info(args)
 	case "show":
 		err = show(args)
+	case "settings":
+		err = settingsJSON(args, os.Stdout)
 	case "narrow":
 		err = spacing(args, true)
 	case "wide":
@@ -1095,4 +1101,64 @@ func phoneSysCmd(args []string) error {
 	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
 		return c.SetPhoneSys(mode-1, n)
 	})
+}
+
+// settingsDoc is mrss settings' output: what another program (a Plexport
+// node checking the radio it drives) needs, with stable JSON names.
+type settingsDoc struct {
+	Serial      string               `json:"serial"`
+	Model       string               `json:"model"`
+	Saved       string               `json:"saved"`
+	TOT         int                  `json:"tot_s"` // transmit time-out, seconds; 0 = none
+	Accessories codeplug.Accessories `json:"accessories"`
+	Modes       []settingsMode       `json:"modes"`
+	Wide        codeplug.RadioWide   `json:"radio_wide"`
+	Scan        codeplug.Scan        `json:"scan"`
+	Phones      []codeplug.Phone     `json:"phones"`
+	Signalling  []codeplug.DTMF      `json:"signalling"`
+}
+
+type settingsMode struct {
+	N        int                  `json:"n"`
+	Alias    string               `json:"alias"` // "" when the mode shows its number
+	RXHz     int64                `json:"rx_hz"`
+	TXHz     int64                `json:"tx_hz"` // 0: receive only
+	Narrow   bool                 `json:"narrow"`
+	RXSq     codeplug.Squelch     `json:"rx_squelch"`
+	TXSq     codeplug.Squelch     `json:"tx_squelch"`
+	Options  codeplug.ModeOptions `json:"options"`
+	PhoneSys int                  `json:"phone_sys"`
+}
+
+func settingsJSON(args []string, w io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("settings ARCHIVE")
+	}
+	a, err := load(args[0])
+	if err != nil {
+		return err
+	}
+	if err := vhf(a); err != nil {
+		return err
+	}
+	c, err := codeplug.Parse(a.Codeplug[:])
+	if err != nil {
+		return err
+	}
+	in := a.Info()
+	d := settingsDoc{Serial: a.Serial(), Model: in.Model, Saved: in.Date, TOT: c.TOT(), Accessories: c.Accessories(),
+		Wide: c.RadioWide(), Scan: c.Scan(), Phones: c.Phones(), Signalling: c.Signalling(), Modes: []settingsMode{}}
+	if d.Phones == nil {
+		d.Phones = []codeplug.Phone{}
+	}
+	if d.Signalling == nil {
+		d.Signalling = []codeplug.DTMF{}
+	}
+	for _, m := range c.Modes() {
+		d.Modes = append(d.Modes, settingsMode{N: m.Index + 1, Alias: m.Alias, RXHz: m.RX, TXHz: m.TX, Narrow: m.Narrow,
+			RXSq: m.RXSq, TXSq: m.TXSq, Options: m.ModeOptions, PhoneSys: m.PhoneSys()})
+	}
+	e := json.NewEncoder(w)
+	e.SetIndent("", "  ")
+	return e.Encode(d)
 }
