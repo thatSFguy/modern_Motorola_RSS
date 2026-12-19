@@ -43,7 +43,7 @@ const usage = `usage:
                                      (keys as in show: a b c scan unmute startup tot rekey
                                      csq handset color channels powerup protocol board)
   mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
-  mrss ui [-addr 127.0.0.1:8225] [ARCHIVE]   edit in a browser, modelled on RSS's Mode screen
+  mrss ui [-addr 127.0.0.1:8225] [-open=false] [-sim] [ARCHIVE]   edit in a browser (opened for you), modelled on RSS
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)

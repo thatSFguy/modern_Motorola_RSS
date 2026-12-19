@@ -43,6 +43,7 @@ func ui(args []string) error {
 	addr := fs.String("addr", "127.0.0.1:8225", "listen address (keep it on localhost)")
 	sim := fs.Bool("sim", false, "offer a simulated radio, loaded with ARCHIVE's codeplug, to try reading and writing")
 	dir := fs.String("dir", ".", "where reads and backups are saved when no archive is given")
+	open := fs.Bool("open", true, "open the page in the default browser")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -86,7 +87,13 @@ func ui(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("mrss ui: open http://%s/\n", ln.Addr())
+	url := fmt.Sprintf("http://%s/", ln.Addr())
+	fmt.Printf("mrss ui: open %s  (Ctrl+C to stop)\n", url)
+	if *open {
+		if err := openBrowser(url); err != nil {
+			fmt.Printf("mrss ui: could not open a browser (%v); open the address above\n", err)
+		}
+	}
 	return http.Serve(ln, localOnly(mux))
 }
 
