@@ -124,7 +124,10 @@ type Mode struct {
 	TX         int64  // Hz; 0 when not set (receive only)
 	// Narrow is 12.5 kHz channel spacing; otherwise 20/25/30 kHz.
 	Narrow bool
-	Raw    [15]byte
+	RXSq   Squelch // RX squelch type and code
+	TXSq   Squelch // TX squelch type and code
+	ModeOptions
+	Raw [15]byte
 }
 
 // IF is the receiver's first IF: the receive word holds the local
@@ -159,6 +162,8 @@ func (c *Codeplug) Modes() []Mode {
 		}
 		m.TX = Synth(m.Raw[txWord : txWord+3])
 		m.Narrow = m.Raw[narrowByte]&narrowBit != 0
+		m.RXSq, m.TXSq = squelchOf(m.Raw)
+		m.ModeOptions = optionsOf(m.Raw)
 	}
 	return out
 }
@@ -407,35 +412,6 @@ func (c *Codeplug) SetAlias(n int, name string) error {
 	c.fix(b)
 	return nil
 }
-
-// Tones guesses a mode's TPL (CTCSS) tones from bytes 7–10. This is
-// inferred from two modes RSS labelled, not from the DLL: a TX word of
-// 165600/tone in bytes 9–10, an RX word of 3·165600/tone in bytes 7–8,
-// 0 for carrier squelch. DPL is not decoded. A result that is not
-// within 0.3 Hz of a standard tone is reported as 0 with ok false.
-func (m Mode) Tones() (rx, tx float64, ok bool) {
-	guess := func(v int, k float64) (float64, bool) {
-		if v == 0 {
-			return 0, true
-		}
-		t := k / float64(v)
-		for _, s := range CTCSS {
-			if math.Abs(t-s) < 0.3 {
-				return s, true
-			}
-		}
-		return 0, false
-	}
-	rx, okr := guess(int(m.Raw[7])<<8|int(m.Raw[8]), 3*165600)
-	tx, okt := guess(int(m.Raw[9])<<8|int(m.Raw[10]), 165600)
-	return rx, tx, okr && okt
-}
-
-// CTCSS is the standard tone list RSS offers.
-var CTCSS = []float64{67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5,
-	94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8,
-	136.5, 141.3, 146.2, 151.4, 156.7, 162.2, 167.9, 173.8, 179.9, 186.2,
-	192.8, 203.5, 210.7, 218.1, 225.7, 233.6, 241.8, 250.3}
 
 // The radio-wide settings sit in 0x13–0x6B; byte 0x6B makes that range
 // sum to zero (true of all 16 archives RSS saved that we have).

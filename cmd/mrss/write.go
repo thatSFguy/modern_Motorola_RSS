@@ -215,6 +215,15 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 			if hm[i].Narrow != wm[i].Narrow {
 				d = append(d, map[bool]string{true: "-> 12.5 kHz", false: "-> 25 kHz"}[wm[i].Narrow])
 			}
+			if hm[i].RXSq != wm[i].RXSq {
+				d = append(d, fmt.Sprintf("RX squelch %s -> %s", hm[i].RXSq, wm[i].RXSq))
+			}
+			if hm[i].TXSq != wm[i].TXSq {
+				d = append(d, fmt.Sprintf("TX squelch %s -> %s", hm[i].TXSq, wm[i].TXSq))
+			}
+			if hm[i].ModeOptions != wm[i].ModeOptions {
+				d = append(d, fmt.Sprintf("options %s -> %s", strings.Join(optionWords(hm[i]), " "), strings.Join(optionWords(wm[i]), " ")))
+			}
 			if len(d) == 0 {
 				d = append(d, "other bytes of its record")
 			}

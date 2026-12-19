@@ -196,15 +196,66 @@ func TestSetAlias(t *testing.T) {
 	}
 }
 
-func TestTones(t *testing.T) {
-	var m Mode
-	copy(m.Raw[7:], []byte{0x12, 0xc0, 0x06, 0x40}) // RSS: RX and TX TPL 103.5
-	if rx, tx, ok := m.Tones(); rx != 103.5 || tx != 103.5 || !ok {
-		t.Errorf("IRA MTP: %v %v %v", rx, tx, ok)
+func TestSquelch(t *testing.T) {
+	img, c := benchLayout(t)
+	cases := []struct{ rx, tx Squelch }{
+		{Squelch{Type: "TPL", Tone: 103.5}, Squelch{Type: "TPL", Tone: 103.5}},
+		{Squelch{Type: "CSQ"}, Squelch{Type: "TPL", Tone: 94.8}},
+		{Squelch{Type: "DPL", Code: "754"}, Squelch{Type: "INV.DPL", Code: "023"}},
+		{Squelch{Type: "INV.DPL", Code: "411"}, Squelch{Type: "DPL", Code: "143"}},
+		{Squelch{Type: "CSQ"}, Squelch{Type: "CSQ"}},
 	}
-	copy(m.Raw[7:], []byte{0x00, 0x00, 0x06, 0xd3}) // RSS: RX CSQ, TX TPL 94.8
-	if rx, tx, ok := m.Tones(); rx != 0 || tx != 94.8 || !ok {
-		t.Errorf("IRA BR: %v %v %v", rx, tx, ok)
+	for _, k := range cases {
+		if err := c.SetSquelch(1, k.rx, k.tx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(img); err != nil {
+			t.Fatal(err)
+		}
+		m := c.Modes()[1]
+		if m.RXSq != k.rx || m.TXSq != k.tx {
+			t.Errorf("set %v/%v, read %v/%v", k.rx, k.tx, m.RXSq, m.TXSq)
+		}
+	}
+	// RSS's word for TPL 103.5 is 0x12C0 RX, 0x0640 TX.
+	c.SetSquelch(1, cases[0].rx, cases[0].tx)
+	if r := c.Modes()[1].Raw; r[7] != 0x12 || r[8] != 0xc0 || r[9] != 0x06 || r[10] != 0x40 {
+		t.Errorf("TPL 103.5 words: % x", r[7:11])
+	}
+	before := append([]byte(nil), img...)
+	for _, bad := range []Squelch{{Type: "TPL", Tone: 100.1}, {Type: "DPL", Code: "024"}, {Type: "XYZ"}} {
+		if c.SetSquelch(1, bad, Squelch{Type: "CSQ"}) == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	if !bytes.Equal(img, before) {
+		t.Error("a refused squelch changed the codeplug")
+	}
+}
+
+func TestOptions(t *testing.T) {
+	img, c := benchLayout(t)
+	o := c.Modes()[2].ModeOptions
+	o.BusyInhibit, o.XPand = !o.BusyInhibit, !o.XPand
+	if err := c.SetOptions(2, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Modes()[2].ModeOptions; got != o {
+		t.Errorf("set %+v, read %+v", o, got)
+	}
+	// The bench layout has Hi/Low Power and Local/Distance buttons.
+	p := o
+	p.PowerHigh = !p.PowerHigh
+	if c.SetOptions(2, p) == nil {
+		t.Error("power changed with a Hi/Low Power button")
+	}
+	p = o
+	p.Local = !p.Local
+	if c.SetOptions(2, p) == nil {
+		t.Error("Local/Distance changed with its button")
 	}
 }
 

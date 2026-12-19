@@ -38,7 +38,10 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 	n := 0
 	for _, f := range files {
 		switch filepath.Base(f) {
-		case "MREAD", "MA2R", "MADD", "MADD6", "MADDC", "MDEL", "MCPY", "MTADD", "MTDEL", "MALIAS", "MALIAS2", "MALIAS3":
+		case "MREAD", "MA2R", "MADD", "MADD6", "MADDC", "MDEL", "MCPY", "MTADD", "MTDEL", "MALIAS", "MALIAS2", "MALIAS3",
+			"MQ1", "MQ2", "MQ3", "MQ4", "MQ5", "MQ6", "MQ7", "MQ8", "MQ9",
+			"MT1", "MT2", "MT3", "MT4", "MT5", "MT6", "MT7",
+			"MC1", "MC2", "MC3", "MC4", "MC5", "MC6", "MC7", "MC8", "MC9", "MCA":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -131,6 +134,55 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MADD", "MALIAS2", func(c *codeplug.Codeplug) error { return c.SetModeAlias(12, -1) }},
 		{"MADD", "MALIAS3", func(c *codeplug.Codeplug) error { return c.SetModeAlias(12, 12) }},
 	}
+	// Mode 1's squelch and options, one change per RSS save. MQ: RX,
+	// MT: TX, MC: options (MC2 and MC3 were saves that changed nothing).
+	csq := codeplug.Squelch{Type: "CSQ"}
+	tpl := func(hz float64) codeplug.Squelch { return codeplug.Squelch{Type: "TPL", Tone: hz} }
+	dpl := func(code string) codeplug.Squelch { return codeplug.Squelch{Type: "DPL", Code: code} }
+	inv := func(code string) codeplug.Squelch { return codeplug.Squelch{Type: "INV.DPL", Code: code} }
+	sq := func(rx, tx codeplug.Squelch) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error { return c.SetSquelch(0, rx, tx) }
+	}
+	opt := func(f func(*codeplug.ModeOptions)) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error {
+			o := c.Modes()[0].ModeOptions
+			f(&o)
+			return c.SetOptions(0, o)
+		}
+	}
+	both := func(a, b func(*codeplug.Codeplug) error) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error {
+			if err := a(c); err != nil {
+				return err
+			}
+			return b(c)
+		}
+	}
+	cases = append(cases, []struct {
+		base, want string
+		do         func(*codeplug.Codeplug) error
+	}{
+		{"MREAD", "MQ1", sq(tpl(67), csq)},
+		{"MREAD", "MQ2", sq(tpl(69.3), csq)},
+		{"MREAD", "MQ3", sq(dpl("023"), csq)},
+		{"MREAD", "MQ4", sq(dpl("043"), csq)},
+		{"MREAD", "MQ5", sq(inv("023"), csq)},
+		{"MREAD", "MQ7", sq(dpl("143"), csq)},
+		{"MREAD", "MT1", sq(csq, tpl(67))},
+		{"MREAD", "MT2", sq(csq, dpl("023"))},
+		{"MREAD", "MT3", sq(csq, inv("023"))},
+		{"MREAD", "MT4", sq(dpl("754"), csq)},
+		{"MREAD", "MT5", sq(csq, dpl("754"))},
+		{"MREAD", "MT6", sq(csq, tpl(107.2))},
+		{"MREAD", "MT7", sq(tpl(107.2), csq)},
+		{"MREAD", "MC4", opt(func(o *codeplug.ModeOptions) { o.BusyInhibit = true })},
+		{"MREAD", "MC5", opt(func(o *codeplug.ModeOptions) { o.XPand = true })},
+		{"MREAD", "MC6", both(sq(tpl(67), csq), opt(func(o *codeplug.ModeOptions) { o.XPand = true }))},
+		{"MNOBTN", "MC7", opt(func(o *codeplug.ModeOptions) { o.Local = true })},
+		{"MNOBTN", "MC8", opt(func(o *codeplug.ModeOptions) { o.PowerHigh = false })},
+		{"MREAD", "MC9", both(sq(tpl(67), csq), opt(func(o *codeplug.ModeOptions) { o.BusyInhibit = true }))},
+		{"MREAD", "MCA", both(sq(csq, dpl("023")), opt(func(o *codeplug.ModeOptions) { o.BusyInhibit = true }))},
+	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {
 			t.Logf("%s: not there, skipped", k.want)

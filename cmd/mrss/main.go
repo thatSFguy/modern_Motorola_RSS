@@ -3,6 +3,7 @@ package main
 
 import (
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -26,6 +27,14 @@ const usage = `usage:
   mrss delete ARCHIVE OUT MODE        delete a mode (its alias goes if no other mode shows it)
   mrss copy ARCHIVE OUT FROM TO       overwrite mode TO with mode FROM
   mrss display ARCHIVE OUT MODE NAME|number   show an alias (new names are added) or the mode number
+  mrss squelch ARCHIVE OUT MODE RX [TX]   RX/TX: csq, tpl:67.0, dpl:023 or inv:023; no TX = as RX
+  mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit / busy lockout), xpand, high (power), local
+  mrss squelch ARCHIVE OUT MODE RX [TX]   csq, tpl:100.0, dpl:023 or inv:023 (TX defaults to RX)
+  mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit on busy / busy lockout),
+                                     xpand, high (power), local
+  mrss squelch ARCHIVE OUT MODE RX [TX]   csq, tpl:100.0, dpl:023 or inv:023 (TX defaults to RX)
+  mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit on busy / busy lockout),
+                                     xpand, high (power), local
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -57,6 +66,10 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "squelch":
+		err = squelchCmd(args)
+	case "options":
+		err = optionsCmd(args)
 	case "add", "delete", "copy", "display":
 		err = modeOp(os.Args[1], args)
 	case "radiowide":
@@ -185,17 +198,18 @@ func show(args []string) error {
 		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
 	}
 	fmt.Println()
-	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   record")
+	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   RX squelch     TX squelch     options")
 	for _, m := range c.Modes() {
 		sp := "25 kHz"
 		if m.Narrow {
 			sp = "12.5 kHz"
 		}
-		note := ""
-		if m.TX != 0 && m.TX != m.RX {
-			note = "  (split)"
+		name := m.Alias
+		if m.AliasIndex < 0 {
+			name = "(number)"
 		}
-		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  % x%s\n", m.Index+1, m.Alias, mhz(m.RX), mhz(m.TX), sp, m.Raw[7:], note)
+		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, mhz(m.RX), mhz(m.TX), sp,
+			m.RXSq, m.TXSq, strings.Join(optionWords(m), " "))
 	}
 	return nil
 }
@@ -524,5 +538,109 @@ func modeOp(op string, args []string) error {
 			return c.SetModeAlias(i, -1)
 		}
 		return c.SetModeNewAlias(i, name)
+	})
+}
+
+// optionWords lists a mode's options for show and the write preview.
+func optionWords(m codeplug.Mode) []string {
+	w := []string{map[bool]string{true: "high", false: "low"}[m.PowerHigh],
+		map[bool]string{true: "local", false: "distance"}[m.Local]}
+	if m.BusyInhibit {
+		if m.RXSq.Type == "CSQ" {
+			w = append(w, "tx-inhibit-on-busy")
+		} else {
+			w = append(w, "busy-lockout")
+		}
+	}
+	if m.XPand {
+		w = append(w, "x-pand")
+	}
+	return w
+}
+
+// parseSquelch reads csq, tpl:67.0 (or tpl:67), dpl:023, inv:023.
+func parseSquelch(s string) (codeplug.Squelch, error) {
+	kind, val, _ := strings.Cut(strings.ToLower(s), ":")
+	switch kind {
+	case "csq":
+		return codeplug.Squelch{Type: "CSQ"}, nil
+	case "tpl":
+		f, err := strconv.ParseFloat(val, 64)
+		if err != nil {
+			return codeplug.Squelch{}, fmt.Errorf("%q: tpl needs a tone in Hz, e.g. tpl:100.0", s)
+		}
+		return codeplug.Squelch{Type: "TPL", Tone: f}, nil
+	case "dpl", "inv":
+		if val == "" {
+			return codeplug.Squelch{}, fmt.Errorf("%q: needs a code, e.g. %s:023", s, kind)
+		}
+		t := map[string]string{"dpl": "DPL", "inv": "INV.DPL"}[kind]
+		return codeplug.Squelch{Type: t, Code: fmt.Sprintf("%03s", val)}, nil
+	}
+	return codeplug.Squelch{}, fmt.Errorf("%q: squelch is csq, tpl:HZ, dpl:CODE or inv:CODE", s)
+}
+
+func squelchCmd(args []string) error {
+	if len(args) != 4 && len(args) != 5 {
+		return errors.New("squelch ARCHIVE OUT MODE RX [TX]")
+	}
+	rx, err := parseSquelch(args[3])
+	if err != nil {
+		return err
+	}
+	tx := rx
+	if len(args) == 5 {
+		if tx, err = parseSquelch(args[4]); err != nil {
+			return err
+		}
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		if err := c.SetSquelch(i, rx, tx); err != nil {
+			return err
+		}
+		m := c.Modes()[i]
+		fmt.Printf("mode %d: RX %s, TX %s\n", i+1, m.RXSq, m.TXSq)
+		return nil
+	})
+}
+
+func optionsCmd(args []string) error {
+	if len(args) < 4 {
+		return errors.New("options ARCHIVE OUT MODE KEY=on|off...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		o := ms[i].ModeOptions
+		for _, kv := range args[3:] {
+			k, v, _ := strings.Cut(strings.ToLower(kv), "=")
+			on := v == "on" || v == "yes" || v == "true" || v == "1"
+			if !on && v != "off" && v != "no" && v != "false" && v != "0" {
+				return fmt.Errorf("%q: give on or off", kv)
+			}
+			switch k {
+			case "busy":
+				o.BusyInhibit = on
+			case "xpand":
+				o.XPand = on
+			case "high", "power":
+				o.PowerHigh = on
+			case "local":
+				o.Local = on
+			default:
+				return fmt.Errorf("%q: options are busy, xpand, high and local", kv)
+			}
+		}
+		if err := c.SetOptions(i, o); err != nil {
+			return err
+		}
+		fmt.Printf("mode %d: %s\n", i+1, strings.Join(optionWords(c.Modes()[i]), " "))
+		return nil
 	})
 }

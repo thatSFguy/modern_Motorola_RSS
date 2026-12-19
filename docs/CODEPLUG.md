@@ -63,14 +63,26 @@ fills freed bytes with 0xFF; the header check at 0x6B is redone.
 
 | Byte | What | How known |
 |---|---|---|
-| 0 | 0x40 + alias index | Matches in both bench radios |
+| 0 | 0x40 + alias index; or the mode number when the mode shows its number (RSS: Display Default) | Bench radios; RSS saves of Display Type |
 | 1–3 | Receive synthesizer word: the LO, 44.85 MHz above the receive frequency | DLL decoder; all 30 bench modes decode to their known frequencies |
 | 4–6 | Transmit synthesizer word | Same |
-| 7–10 | Squelch: bytes 7–8 RX, 9–10 TX, big-endian; 0 = carrier squelch. TPL word = 496800/tone (RX), 165600/tone (TX) | TPL: two samples checked in RSS (103.5 both ways; TX 94.8). DPL not decoded |
-| 11 | 0x80/0x81/0x83 | Not decoded |
-| 12 | 0x40 seen on one split mode, 0x80 on narrow modes of one radio (perhaps X-Pand) | Not decoded |
+| 7–8 | RX squelch code, big-endian. TPL: round(496800 / tone). DPL: the code's octal value (754 → 0x01EC). 0 for CSQ | RSS saves, below |
+| 9–10 | TX squelch code: TPL round(165600 / tone); DPL as RX | RSS saves |
+| 11 | 0x80 power High, 0x40 X-Pand, 0x10 Local (clear: Distance), 0x08 set with RX TPL. Bits 0–1 follow the frequency (not decoded) | RSS saves |
+| 12 | Squelch types. RX: TPL 0x04, DPL 0x28, INV.DPL 0x0C. TX: TPL 0x01, DPL 0x02, INV.DPL 0x13. 0x80 TX inhibit on busy (RSS calls it Busy Channel LockOut when RX has TPL or DPL). 0x40 seen on one split mode, not decoded | RSS saves |
 | 13 | **0x08 = 12.5 kHz channel spacing** | Confirmed in RSS, see below |
 | 14 | 0 | |
+
+### Squelch and options
+
+Established on 2026-12-19 from 20 RSS 3.2 saves of mode 1, one setting
+changed in each (RX and TX TPL at 67.0, 69.3 and 107.2 Hz; DPL 023, 043,
+143 and 754; INV.DPL; TX inhibit; X-Pand; Local; Low power; combinations).
+`TestModesMatchRSS` reproduces each byte for byte. The TPL list (42 tones,
+with Motorola's codes) was read off RSS's Squelch Code list; the 84 DPL
+codes are a table in 1225RSS.DLL. Power and Local/Distance are greyed in
+RSS when an option button sets them; mrss refuses to change them then.
+Signalling and Phone systems need an option board and are not decoded.
 
 ### Synthesizer word
 

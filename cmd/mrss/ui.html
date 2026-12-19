@@ -159,17 +159,34 @@
           <fieldset>
             <legend>RX</legend>
             <div class="row"><label class="k" for="rx">Frequency</label><input type="text" class="freq" id="rx" inputmode="decimal"></div>
-            <div class="row"><span class="k ro" id="rxSqLabel">Squelch</span><span class="ro" id="rxSq"></span></div>
+            <div class="row"><label class="k" for="rxSqType" id="rxSqLabel">Squelch</label>
+              <select id="rxSqType"></select> <select id="rxSqCode" aria-label="RX squelch code"></select></div>
           </fieldset>
           <div class="copy"><button type="button" id="copy" title="Copy RX to TX">&rarr;</button>Copy</div>
           <fieldset>
             <legend>TX</legend>
             <div class="row"><label class="k" for="tx">Frequency</label><input type="text" class="freq" id="tx" inputmode="decimal" placeholder="receive only"></div>
-            <div class="row"><span class="k ro">Squelch</span><span class="ro" id="txSq"></span></div>
+            <div class="row"><label class="k" for="txSqType" id="txSqLabel">Squelch</label>
+              <select id="txSqType"></select> <select id="txSqCode" aria-label="TX squelch code"></select></div>
           </fieldset>
         </div>
-        <p class="note">Squelch is shown, not edited: TPL tones are read from two modes RSS labelled; DPL is not decoded yet.
-          Change squelch in RSS. The radio is rated 150–174 MHz; frequencies must sit on a 2.5 or 6.25 kHz step.</p>
+        <fieldset>
+          <legend>Options</legend>
+          <div class="row">
+            <label><input type="checkbox" id="busy"> <span id="busyLabel">TX inhibit on busy</span></label>
+            <label><input type="checkbox" id="xpand"> <span id="xpandLabel">X-Pand</span></label>
+          </div>
+          <div class="row">
+            <span class="k" id="powerLabel">Power</span>
+            <label><input type="radio" name="pw" id="pHigh"> High</label>
+            <label><input type="radio" name="pw" id="pLow"> Low</label>
+            <span class="k" id="ldLabel" style="margin-left:18px">Local/Distance</span>
+            <label><input type="radio" name="ld" id="ldLocal"> Local</label>
+            <label><input type="radio" name="ld" id="ldDist"> Distance</label>
+          </div>
+          <p class="note" id="optNote"></p>
+        </fieldset>
+        <p class="note">The radio is rated 150–174 MHz; frequencies must sit on a 2.5 or 6.25 kHz step.</p>
         <div class="raw" id="raw"></div>
         <div class="actions" style="margin-top:12px">
           <button type="button" id="reset">Reset form</button>
@@ -271,7 +288,31 @@ function post(path, body) {
   return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
 }
 
-function tone(t) { return t ? "TPL " + t.toFixed(1) : "CSQ"; }
+// As Go's Squelch.String: "TPL 67.0 XZ", "DPL 023", "CSQ".
+function sqText(q) {
+  if (q.type !== "TPL") return q.code ? `${q.type} ${q.code}` : q.type;
+  return "TPL " + (st.choices.tpl.find(n => Math.abs(parseFloat(n) - q.tone) < 0.05) || q.tone.toFixed(1));
+}
+function sqFill(d, q) {
+  options($(d + "SqType"), st.choices.squelch, q.type);
+  sqCodes(d, q.type === "TPL" ? st.choices.tpl.find(n => Math.abs(parseFloat(n) - q.tone) < 0.05) : q.code);
+}
+function sqCodes(d, want) {
+  const t = $(d + "SqType").value, sel = $(d + "SqCode");
+  const list = t === "TPL" ? st.choices.tpl : t === "CSQ" ? [] : st.choices.dpl;
+  sel.textContent = "";
+  for (const v of list) { const o = document.createElement("option"); o.value = o.textContent = v; sel.appendChild(o); }
+  sel.disabled = !list.length;
+  if (want && list.includes(want)) sel.value = want;
+}
+function sqRead(d) {
+  const type = $(d + "SqType").value, v = $(d + "SqCode").value;
+  return type === "TPL" ? { type, tone: parseFloat(v) } : type === "CSQ" ? { type } : { type, code: v };
+}
+function buttonsHave(name) { const w = st.wide; return [w.buttonA, w.buttonB, w.buttonC].includes(name); }
+function busyLabel() {
+  $("busyLabel").textContent = $("rxSqType").value === "CSQ" ? "TX inhibit on busy" : "Busy channel lockout";
+}
 
 function render() {
   const open = st && st.open;
@@ -315,8 +356,16 @@ function fill() {
   aliasNote();
   $("narrow").checked = m.narrow; $("wide").checked = !m.narrow;
   $("rx").value = m.rx; $("tx").value = m.tx;
-  $("rxSq").textContent = m.toneKnown ? tone(m.rxTone) : "not decoded";
-  $("txSq").textContent = m.toneKnown ? tone(m.txTone) : "not decoded";
+  sqFill("rx", m.rxSq); sqFill("tx", m.txSq);
+  const o = m.options;
+  $("busy").checked = o.busyInhibit; $("xpand").checked = o.xpand; busyLabel();
+  $("pHigh").checked = o.powerHigh; $("pLow").checked = !o.powerHigh;
+  $("ldLocal").checked = o.local; $("ldDist").checked = !o.local;
+  const pb = buttonsHave("Hi/Low Power"), lb = buttonsHave("Local/Distance");
+  for (const id of ["pHigh", "pLow"]) $(id).disabled = pb;
+  for (const id of ["ldLocal", "ldDist"]) $(id).disabled = lb;
+  $("optNote").textContent = [pb && "Power is set by the Hi/Low Power button.", lb && "Local/Distance is set by its button."]
+    .filter(Boolean).join(" ") + (pb || lb ? " Remove the button on the Radio wide tab to set it per mode." : "");
   $("raw").textContent = "record: " + m.raw;
   splitNote();
   for (const id of ["rx", "tx"]) $(id).classList.remove("bad");
@@ -374,6 +423,13 @@ function renderChanges() {
     if (o.rx !== m.rx) d.push(`RX ${o.rx} → ${m.rx}`);
     if (o.tx !== m.tx) d.push(`TX ${o.tx || "none"} → ${m.tx || "none"}`);
     if (o.narrow !== m.narrow) d.push(m.narrow ? "wide → 12.5 kHz" : "12.5 kHz → wide");
+    if (o.rxSq !== sqText(m.rxSq)) d.push(`RX squelch ${o.rxSq} → ${sqText(m.rxSq)}`);
+    if (o.txSq !== sqText(m.txSq)) d.push(`TX squelch ${o.txSq} → ${sqText(m.txSq)}`);
+    const on = v => v ? "on" : "off", wo = o.options, no = m.options;
+    if (wo.busyInhibit !== no.busyInhibit) d.push(`busy inhibit ${on(wo.busyInhibit)} → ${on(no.busyInhibit)}`);
+    if (wo.xpand !== no.xpand) d.push(`X-Pand ${on(wo.xpand)} → ${on(no.xpand)}`);
+    if (wo.powerHigh !== no.powerHigh) d.push(`power ${wo.powerHigh ? "high" : "low"} → ${no.powerHigh ? "high" : "low"}`);
+    if (wo.local !== no.local) d.push(`${wo.local ? "local" : "distance"} → ${no.local ? "local" : "distance"}`);
     lines.push(`Mode ${m.n}${m.wasN ? " (was " + m.wasN + ")" : ""} ${m.alias}: ${d.join("; ") || "other settings changed"}`);
   });
   box.hidden = false;
@@ -393,7 +449,8 @@ $("modes").addEventListener("keydown", e => {
   if (e.key === "Enter") { $("rx").focus(); e.preventDefault(); }
 });
 $("alias").onchange = aliasNote;
-$("copy").onclick = () => { $("tx").value = $("rx").value; splitNote(); };
+$("copy").onclick = () => { $("tx").value = $("rx").value; sqFill("tx", sqRead("rx")); splitNote(); };
+for (const d of ["rx", "tx"]) $(d + "SqType").onchange = () => { sqCodes(d); if (d === "rx") busyLabel(); };
 for (const id of ["rx", "tx"]) $(id).oninput = () => { $(id).classList.toggle("bad", !validFreq($(id).value, id === "tx")); splitNote(); };
 $("reset").onclick = fill;
 
@@ -402,7 +459,9 @@ $("form").onsubmit = async e => {
   if (!validFreq($("rx").value, false) || !validFreq($("tx").value, true)) { say("Frequencies are in MHz, 136–174.", "err"); return; }
   const m = st.modes[sel];
   const av = $("alias").value;
-  const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: av === "new" ? m.aliasIndex : +av };
+  const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: av === "new" ? m.aliasIndex : +av,
+    rxSq: sqRead("rx"), txSq: sqRead("tx"),
+    options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: $("ldLocal").checked } };
   const name = $("aliasName").value.trim().toUpperCase();
   if (av === "new") {
     if (!name) { say("Type a name for the new alias.", "err"); return; }
@@ -635,8 +694,14 @@ const INFO = [
   ["label[for=rx]", ["The frequency the radio listens on, in MHz. This radio is rated 150–174 MHz; mrss says so if the radio's synthesizer cannot make a frequency."]],
   ["label[for=tx]", ["The frequency the radio transmits on, in MHz. The same as RX for simplex (radio to radio); different for a repeater, which listens on one frequency and retransmits on another. Leave it empty for receive only."]],
   ["#copy", ["Copy the RX frequency to TX, making the mode simplex."]],
+  ["#txSqLabel", ["What the radio sends with its signal so other radios' tone squelch opens: nothing (CSQ), a TPL tone, or a DPL code. INV.DPL is the same code sent inverted, for systems that expect it."]],
+  ["#busyLabel", ["With carrier squelch on RX: the radio will not transmit while the channel is busy (TX inhibit on busy).",
+    "With TPL or DPL on RX it is Busy channel lockout: the radio will not transmit over someone else's signal, even one with a different tone or code. Both are the same setting in the radio."]],
+  ["#xpandLabel", ["X-Pand is Motorola's companding: it lowers background noise on voice, but only between radios that both have it. Leave it off unless the other radios use it."]],
+  ["#powerLabel", ["This mode's transmit power. RSS greys it out when an option button is Hi/Low Power: the button sets the power then."]],
+  ["#ldLabel", ["Local lowers receiver sensitivity on this mode, to cut interference near strong transmitters; Distance is full sensitivity. RSS greys it out when an option button is Local/Distance."]],
   ["#rxSqLabel", ["What opens the speaker. CSQ (carrier squelch): any signal. TPL: only a signal carrying the right sub-audible tone (also called PL or CTCSS). DPL: only one with the right digital code (DCS).",
-    "On TX, the tone or code is sent so other radios with the same setting hear you. Shown, not editable: mrss has not decoded these bytes yet."]],
+    "INV.DPL listens for the code inverted. The second list picks the tone (with Motorola's two-letter code) or the DPL code, from RSS's own lists."]],
   ["#addMode", ["Add a mode after the last, as RSS's Add does: a copy of mode 1 that shows its number. The radio holds up to Maximum channels (Radio wide tab)."]],
   ["#delMode", ["Delete the selected mode. The modes after it move up one. If no other mode shows its alias, the alias leaves the table, as in RSS."]],
   ["label[for=copyTo]", ["Overwrite another mode with this one: frequencies, alias and every setting, as RSS's Copy does. The number of modes does not change."]],

@@ -324,4 +324,19 @@ func TestUIModeOps(t *testing.T) {
 	if code, _ := do(t, h, "POST", "/api/modeop", `{"op":"rename"}`); code != 400 {
 		t.Error("unknown op accepted")
 	}
+	// Squelch and options through the form.
+	code, v = do(t, h, "POST", "/api/mode", `{"n":1,"rx":"151.82","tx":"151.82","narrow":false,"aliasIndex":1,`+
+		`"rxSq":{"type":"TPL","tone":100},"txSq":{"type":"INV.DPL","code":"754"},`+
+		`"options":{"busyInhibit":true,"xpand":true,"powerHigh":false,"local":true}}`)
+	if code != 200 {
+		t.Fatalf("squelch: %d %v", code, v)
+	}
+	m := v["modes"].([]any)[0].(map[string]any)
+	if fmt.Sprint(m["rxSq"], m["txSq"], m["options"]) != "map[tone:100 type:TPL] map[code:754 type:INV.DPL] map[busyInhibit:true local:true powerHigh:false xpand:true]" {
+		t.Errorf("after squelch: %v %v %v", m["rxSq"], m["txSq"], m["options"])
+	}
+	if code, _ := do(t, h, "POST", "/api/mode", `{"n":1,"rx":"151.82","tx":"151.82","narrow":false,"aliasIndex":1,`+
+		`"rxSq":{"type":"DPL","code":"024"},"txSq":{"type":"CSQ"}}`); code != 400 {
+		t.Error("DPL 024 accepted")
+	}
 }

@@ -129,27 +129,30 @@ func (s *session) open(name string, b []byte) error {
 }
 
 type modeJSON struct {
-	N          int      `json:"n"`
-	AliasIndex int      `json:"aliasIndex"`
-	Alias      string   `json:"alias"`
-	RX         string   `json:"rx"`
-	TX         string   `json:"tx"`
-	Narrow     bool     `json:"narrow"`
-	RXTone     float64  `json:"rxTone"`
-	TXTone     float64  `json:"txTone"`
-	ToneKnown  bool     `json:"toneKnown"`
-	Raw        string   `json:"raw"`
-	Changed    bool     `json:"changed"`
-	Was        *wasJSON `json:"was,omitempty"`   // as opened, when changed
-	Added      bool     `json:"added,omitempty"` // not among the modes as opened
-	WasN       int      `json:"wasN,omitempty"`  // its number as opened, if it moved
+	N          int                  `json:"n"`
+	AliasIndex int                  `json:"aliasIndex"`
+	Alias      string               `json:"alias"`
+	RX         string               `json:"rx"`
+	TX         string               `json:"tx"`
+	Narrow     bool                 `json:"narrow"`
+	RXSq       codeplug.Squelch     `json:"rxSq"`
+	TXSq       codeplug.Squelch     `json:"txSq"`
+	Options    codeplug.ModeOptions `json:"options"`
+	Raw        string               `json:"raw"`
+	Changed    bool                 `json:"changed"`
+	Was        *wasJSON             `json:"was,omitempty"`   // as opened, when changed
+	Added      bool                 `json:"added,omitempty"` // not among the modes as opened
+	WasN       int                  `json:"wasN,omitempty"`  // its number as opened, if it moved
 }
 
 type wasJSON struct {
-	Alias  string `json:"alias"`
-	RX     string `json:"rx"`
-	TX     string `json:"tx"`
-	Narrow bool   `json:"narrow"`
+	Alias   string               `json:"alias"`
+	RX      string               `json:"rx"`
+	TX      string               `json:"tx"`
+	Narrow  bool                 `json:"narrow"`
+	RXSq    string               `json:"rxSq"`
+	TXSq    string               `json:"txSq"`
+	Options codeplug.ModeOptions `json:"options"`
 }
 
 type stateJSON struct {
@@ -190,7 +193,8 @@ func (s *session) state() stateJSON {
 	wide := c.RadioWide()
 	st.MaxModes = wide.Channels
 	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
-	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes}
+	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes,
+		"squelch": codeplug.SquelchTypes, "tpl": tplNames, "dpl": codeplug.DPL}
 	ms := c.Modes()
 	from := s.from
 	if len(from) != len(ms) { // not tracked: compare by position
@@ -204,10 +208,9 @@ func (s *session) state() stateJSON {
 	}
 	kept := make([]bool, len(om))
 	for i, m := range ms {
-		rx, tx, ok := m.Tones()
 		mj := modeJSON{N: i + 1, AliasIndex: m.AliasIndex, Alias: m.Alias,
-			RX: freqText(m.RX), TX: freqText(m.TX), Narrow: m.Narrow, RXTone: rx, TXTone: tx,
-			ToneKnown: ok, Raw: fmt.Sprintf("% x", m.Raw)}
+			RX: freqText(m.RX), TX: freqText(m.TX), Narrow: m.Narrow, RXSq: m.RXSq, TXSq: m.TXSq,
+			Options: m.ModeOptions, Raw: fmt.Sprintf("% x", m.Raw)}
 		if from[i] < 0 || from[i] >= len(om) {
 			mj.Changed, mj.Added = true, true
 		} else {
@@ -217,7 +220,8 @@ func (s *session) state() stateJSON {
 			// another alias is dropped: compare the name instead.
 			if string(m.Raw[1:]) != string(was.Raw[1:]) || m.Alias != was.Alias || (m.AliasIndex < 0) != (was.AliasIndex < 0) {
 				mj.Changed = true
-				mj.Was = &wasJSON{was.Alias, freqText(was.RX), freqText(was.TX), was.Narrow}
+				mj.Was = &wasJSON{was.Alias, freqText(was.RX), freqText(was.TX), was.Narrow,
+					was.RXSq.String(), was.TXSq.String(), was.ModeOptions}
 			}
 			if from[i] != i {
 				mj.WasN = from[i] + 1
@@ -274,14 +278,25 @@ func (s *session) upload(w http.ResponseWriter, r *http.Request) {
 }
 
 type modeEdit struct {
-	N          int     `json:"n"`
-	RX         string  `json:"rx"`
-	TX         string  `json:"tx"`
-	Narrow     bool    `json:"narrow"`
-	AliasIndex int     `json:"aliasIndex"`
-	AliasName  *string `json:"aliasName"` // rename the alias itself (every mode using it)
-	NewAlias   *string `json:"newAlias"`  // show a new alias (added to the table)
+	N          int                   `json:"n"`
+	RX         string                `json:"rx"`
+	TX         string                `json:"tx"`
+	Narrow     bool                  `json:"narrow"`
+	AliasIndex int                   `json:"aliasIndex"`
+	AliasName  *string               `json:"aliasName"` // rename the alias itself (every mode using it)
+	NewAlias   *string               `json:"newAlias"`  // show a new alias (added to the table)
+	RXSq       *codeplug.Squelch     `json:"rxSq"`
+	TXSq       *codeplug.Squelch     `json:"txSq"`
+	Options    *codeplug.ModeOptions `json:"options"`
 }
+
+var tplNames = func() []string {
+	var n []string
+	for _, t := range codeplug.TPL {
+		n = append(n, codeplug.ToneName(t.Hz))
+	}
+	return n
+}()
 
 // editMode applies one mode's form to a copy of the codeplug and keeps
 // the copy only if every step succeeds and the result still parses.
@@ -325,6 +340,16 @@ func (s *session) editMode(w http.ResponseWriter, r *http.Request) {
 		}
 		if e.Narrow != ms[i].Narrow {
 			if err := c.SetNarrow(i, e.Narrow); err != nil {
+				return err
+			}
+		}
+		if e.RXSq != nil && e.TXSq != nil && (*e.RXSq != ms[i].RXSq || *e.TXSq != ms[i].TXSq) {
+			if err := c.SetSquelch(i, *e.RXSq, *e.TXSq); err != nil {
+				return err
+			}
+		}
+		if e.Options != nil && *e.Options != ms[i].ModeOptions {
+			if err := c.SetOptions(i, *e.Options); err != nil {
 				return err
 			}
 		}

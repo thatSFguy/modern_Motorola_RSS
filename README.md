@@ -24,8 +24,8 @@ RSS's own archive files, so the two stay interchangeable.
 | Channel spacing per mode (12.5 vs 25 kHz) | **Done** (`mrss narrow`/`wide`); RSS 3.2 opens the edited archive and shows the change |
 | Add, delete and copy modes; show an alias or the mode number (`mrss add`, `delete`, `copy`, `display`) | **Done**, in the UI too: 9 archives RSS 3.2 saved after Add, Delete, Copy and Display Type (with and without Talkaround) are reproduced byte for byte |
 | Retune modes, rename and pick aliases (`mrss set`, `mrss alias`) | **Done**. The encoder reproduces every bench record byte for byte, and RSS 3.2 shows archives retuned by mrss with the frequencies set |
-| Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for adding, deleting and copying modes, alias, spacing, RX/TX frequency, the whole Radio Wide screen (with RSS's rules), and reading and writing the radio (port picker; backup read, same-radio check, list of changes to confirm, read-back). Saves new files and never overwrites. `mrss ui -sim ARCHIVE` adds a simulated radio to try it without one |
-| Squelch | TPL tones are shown, inferred from two modes RSS labelled. DPL is not decoded. Neither can be edited yet |
+| Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for adding, deleting and copying modes, alias, spacing, RX/TX frequency and squelch, per-mode options, the whole Radio Wide screen (with RSS's rules), and reading and writing the radio (port picker; backup read, same-radio check, list of changes to confirm, read-back). Saves new files and never overwrites. `mrss ui -sim ARCHIVE` adds a simulated radio to try it without one |
+| Squelch (CSQ, TPL, DPL, INV.DPL, RX and TX) and per-mode options (TX inhibit / busy lockout, X-Pand, power, Local/Distance) (`mrss squelch`, `mrss options`) | **Done**, in the UI too: 20 archives RSS 3.2 saved, one setting changed in each, are reproduced byte for byte. Signalling and phone systems need an option board and are not done |
 | Radio Wide (F2): option buttons, scan button, mute type, start-up power, time-out timer, rekey, handset, display colour, channels, power-up mode, option board (`mrss radiowide`, `mrss tot`) | **Done**, Talkaround included (mrss builds and maintains its table as RSS does): 26 archives RSS 3.2 saved, one field changed in each, are reproduced byte for byte, as are a retune and a removal with Talkaround on |
 | Read a radio (`mrss read PORT OUT`) | **Done** on Linux and Windows (COM27, 2026-12-19). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
 | Write a radio (`mrss write PORT ARCHIVE`) | **Done** on Linux and Windows. Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
@@ -58,6 +58,7 @@ as soon as the radio acknowledges the last.
     ./mrss alias MM-RADIO MRENAME 6 MURS1A
     ./mrss add MM-RADIO MADDED                 # a 14th mode, a copy of mode 1
     ./mrss display MADDED MNAMED 14 NEWCH      # give it a new alias
+    ./mrss squelch MM-RADIO MTONE MURS1 tpl:100.0  # RX and TX; add a second for TX (dpl:023, inv:023, csq)
     ./mrss radiowide MM-RADIO MOPTS b=phone color=green tot=30
     ./mrss ui MM-RADIO                         # then open http://127.0.0.1:8225/
     ./mrss ui -sim MM-RADIO                    # the same, with a simulated radio to read and write
