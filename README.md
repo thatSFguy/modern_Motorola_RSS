@@ -20,8 +20,10 @@ RSS's own archive files, so the two stay interchangeable.
 | Retune modes, rename and pick aliases (`mrss set`, `mrss alias`) | **Done**. The encoder reproduces every bench record byte for byte, and RSS 3.2 shows archives retuned by mrss with the frequencies set |
 | Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for alias, spacing and RX/TX frequency. Saves a new file and never overwrites |
 | Squelch | TPL tones are shown, inferred from two modes RSS labelled. DPL is not decoded. Neither can be edited yet |
+| Time-out timer (`mrss tot`), the radio-wide check byte | **Done**: matches what RSS 3.2 writes byte for byte |
 | Power, buttons, the 0x5A block | Not decoded |
-| Serial protocol: read and write the radio | Notes only; see docs/PROTOCOL.md. Program the radio from RSS for now |
+| Read a radio (`mrss read PORT OUT`) | **Done** (Linux; Windows builds but is untested). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
+| Write a radio | Not started: needs a capture of RSS programming. Program from RSS for now |
 
 ## Try it
 
@@ -36,9 +38,9 @@ RSS's own archive files, so the two stay interchangeable.
 Name the files you save M plus up to 7 letters or digits, because RSS's
 Read Archive dialog lists only those.
 
-Until this tool talks to radios, the loop is: read the radio in RSS and
-save an archive; edit it with mrss; open the result in RSS, check it,
-and write it to the radio from RSS.
+Until mrss can write, the loop is: read the radio (`mrss read`, or RSS)
+and keep that archive; edit a copy with mrss; open the result in RSS,
+check it, and program the radio from RSS.
 
 ## Where the knowledge comes from
 

@@ -60,3 +60,12 @@ Byte 13 bit 0x08 is that setting. **Confirmed in RSS 3.2 on 2026-12-18.**
 RSS opened the result ("Archive Successful"). Its Mode screen shows 12.5kHz
 on exactly those three modes and 20/25/30kHz on the other ten, and every
 frequency and alias matches `mrss show`.
+
+## Radio-wide area (0x13–0x6B)
+
+Bytes 0x13–0x6B sum to zero mod 256 in all 16 archives on hand; 0x6B is
+the check byte. Edits here must fix it, as RSS does.
+
+| Byte | Contents | How sure |
+|---|---|---|
+| 0x43 | Time-out timer, seconds | Confirmed in RSS 3.2: 60 → 15 changed only 0x43 (0x3C → 0x0F) and 0x6B |

@@ -48,6 +48,12 @@ type Codeplug struct {
 // block does not sum to zero, so a misread layout is never edited.
 func Parse(img []byte) (*Codeplug, error) {
 	c := &Codeplug{img: img}
+	if len(img) < firstBlock {
+		return nil, errors.New("codeplug too short")
+	}
+	if s := sum(img[headerStart:firstBlock]); s != 0 {
+		return nil, fmt.Errorf("radio-wide area 0x13–0x6b does not sum to zero (%#02x)", s)
+	}
 	for o := firstBlock; o+3 <= len(img); {
 		t := img[o]
 		size, ok := entrySize[t]
@@ -424,3 +430,26 @@ var CTCSS = []float64{67.0, 69.3, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5
 	94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3, 131.8,
 	136.5, 141.3, 146.2, 151.4, 156.7, 162.2, 167.9, 173.8, 179.9, 186.2,
 	192.8, 203.5, 210.7, 218.1, 225.7, 233.6, 241.8, 250.3}
+
+// The radio-wide settings sit in 0x13–0x6B; byte 0x6B makes that range
+// sum to zero (true of all 16 archives RSS saved that we have).
+const (
+	headerStart = 0x13
+	headerCheck = 0x6b
+	totByte     = 0x43 // time-out timer, seconds; RSS 3.2 shows 60 as 0x3C
+)
+
+// TOT is the transmit time-out timer in seconds.
+func (c *Codeplug) TOT() int { return int(c.img[totByte]) }
+
+// SetTOT sets the time-out timer. RSS accepted 15 and 60; the range it
+// allows is not known yet, so this allows 15–255 seconds in 1 s steps.
+func (c *Codeplug) SetTOT(sec int) error {
+	if sec < 15 || sec > 255 {
+		return fmt.Errorf("time-out timer %d s: mrss allows 15–255", sec)
+	}
+	c.img[totByte] = byte(sec)
+	c.img[headerCheck] = 0
+	c.img[headerCheck] = -sum(c.img[headerStart:firstBlock])
+	return nil
+}

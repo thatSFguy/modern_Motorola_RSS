@@ -25,6 +25,7 @@ func benchImage(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	img := bytes.Repeat([]byte{0xff}, 0x280)
+	clear(img[:firstBlock]) // a radio-wide area that sums to zero
 	copy(img[firstBlock:], b)
 	return img
 }
@@ -224,5 +225,34 @@ func TestSetModeAlias(t *testing.T) {
 	}
 	if c.SetModeAlias(0, 99) == nil {
 		t.Error("alias 99 accepted")
+	}
+}
+
+// RSS 3.2 changed only 0x43 (0x3C to 0x0F) and 0x6B (0x2B to 0x58) when
+// the time-out timer went from 60 to 15 s.
+func TestSetTOT(t *testing.T) {
+	img := benchImage(t)
+	img[totByte] = 60
+	img[headerCheck] = 0x2b
+	img[0x20] = 0x11 // make 0x13–0x6B sum to zero
+	img[0x20] -= sum(img[headerStart:firstBlock])
+	c, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.TOT() != 60 {
+		t.Fatalf("TOT %d", c.TOT())
+	}
+	if err := c.SetTOT(15); err != nil {
+		t.Fatal(err)
+	}
+	if img[totByte] != 0x0f || img[headerCheck] != 0x58 {
+		t.Errorf("0x43=%#x 0x6b=%#x, RSS wrote 0x0f 0x58", img[totByte], img[headerCheck])
+	}
+	if _, err := Parse(img); err != nil {
+		t.Error(err)
+	}
+	if c.SetTOT(5) == nil {
+		t.Error("5 s accepted")
 	}
 }

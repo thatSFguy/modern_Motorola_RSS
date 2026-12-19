@@ -1,44 +1,54 @@
-# Radio protocol: notes so far
+# Radio protocol
 
-Nothing here has been run against a radio. These are readings of
-1225RSS.DLL (segment 2, 0x3f00–0x4e00) to start from. Confirm each one by
-logging the 86Box VM's serial passthrough while RSS reads the radio,
-before writing any code that talks to a radio.
+Reading is confirmed: on 2026-12-19, RSS 3.2 read an M1225 (M43DGC90J2AA)
+while its serial I/O was traced, and then `mrss read` read the same radio
+and matched RSS's archive byte for byte. Writing has not been captured
+yet. Everything below is from that capture unless marked otherwise.
 
 ## Link
 
-- RSS goes through a RIB (Radio Interface Box). The DLL checks the RIB
-  before the radio and has separate errors for each: "Error : Rib Box",
-  "Radio Interface Box is not active", "Error : Radio or Mount". A plain
-  USB-serial cable without a RIB is not expected to work.
-- The port is opened with `BuildCommDCB` on a string from
-  `"COM%d:%d,%c,%d,%d"` (seg2:45b6). Baud 1200 (0x4b0 is pushed at every
-  open, seg2:4a6c). The other arguments pushed are `'e'`, 7 and 3, so
-  probably even parity and 7 data bits; the stop-bit value is unconfirmed.
-  There is also an "Error : Change Baud", so it may switch speed after
-  the handshake.
-- Every byte sent is read back and compared (seg2:4068, WriteComm then
-  ReadComm): a one-wire bus where you hear your own transmission. A
-  mismatch is a failure (error 0x200).
+- A RIB-less programming cable on the radio's front mic jack (RJ45),
+  behind a USB-serial adapter (a Belkin F5U257, Prolific chip, here).
+- 7 data bits, even parity, 1 stop bit. DTR and RTS on.
+- The cable echoes every byte sent: read the echo back before the reply.
+- Sessions start at 1200 baud. Command 0x2E with data 0x19 moves both ends
+  to 9600; after command 0x23 the radio is back at 1200.
+- RSS sends one byte at a time and waits for its echo. Sending a whole
+  frame at once works too (mrss does), and a read takes about 3 s against
+  RSS's 30.
 
 ## Frames
 
-- Built with `"%c00%02x%02x%04x"` (seg2:3f7a) or `"%c00%02x%02x%04x00"`
-  then `"%02x"` for each data byte (seg2:4958): a lead character, then
-  hex fields that look like command, length and address.
-- A two-digit checksum follows (seg2:3f06): the hex digits after the
-  first, taken in pairs as bytes, summed, and negated (two's complement).
-- Hex digits A–F are then sent as `: ; < = > ?` (seg2:41ae subtracts 7
-  from A–F): nibbles are sent as `'0'+n`.
-- 0x1C ends a frame.
-- Templates in the data segment, sent or expected as replies:
-  `40021000000=?`, `40023000000==`, `x0024000000=<`, `x0031000000<?`,
-  `x003800`, `x003500` (`x` is replaced by the lead character).
+The computer sends 0x04 and the radio 0x1C, then the frame's bytes as two
+digits each, where a digit is '0'+n (so A–F are `: ; < = > ?`):
 
-## Next
+    00  cmd  n  addrH  addrL  [payload]  check
 
-1. Log a real RSS read: start 86Box with COM2 on a pty, run `socat` between
-   it and `/dev/ttyUSB0` with `-x` so it logs, and read the radio in RSS.
-2. Match the log to the frames above, then write a read-only `mrss read`
-   that saves an archive RSS can open.
-3. Only then write: always read and save an archive first.
+`check` makes the frame's bytes sum to zero mod 256.
+
+| cmd | Meaning | Sent | Reply |
+|---|---|---|---|
+| 0x21 | Start a session | `00 21 00 0000` | ack |
+| 0x79 | Read n−1 bytes at addr (n−1 ≤ 48) | `00 79 n addr` | `00 38 n addr 00 data…` |
+| 0x2E | Change speed | `00 2E 02 0000 00 19` | ack, then 9600 baud |
+| 0x23 | End the session | `00 23 00 0000` | ack, then a single 0x00 |
+
+ack is `00 24 00 0000`.
+
+## A read, as RSS does it
+
+1. At 1200: 0x21; read 1 byte at 0x2D8C (codeplug byte 0x0C: '1' mobile,
+   '2' portable); read 1 byte at 0x103F (0xCB here, meaning unknown).
+2. 0x2E 0x19, then 9600.
+3. Read 48 bytes at a time from 0x2D80 to 0x2FFF: the 640-byte codeplug
+   RSS archives (codeplug offset = address − 0x2D80).
+4. 0x23.
+
+## Not yet known
+
+- Writing: capture RSS programming the radio the same way (Linux 86Box
+  under `strace -f -P /dev/ttyUSB0`). Until then mrss writes nothing to a
+  radio.
+- The archive's model number: RSS writes it in the trailer, but how it is
+  derived from the codeplug is not decoded. mrss knows the bytes 0x0A–0x0C
+  seen with three models, and otherwise asks for `-model`.

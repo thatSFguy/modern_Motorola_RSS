@@ -20,6 +20,8 @@ const usage = `usage:
                                  (MODE is a number from show, or an alias)
   mrss set ARCHIVE OUT MODE RX [TX]   retune a mode (MHz; TX defaults to RX, 0 = receive only)
   mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
+  mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (15-255 s)
+  mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
   mrss ui [-addr 127.0.0.1:8225] [ARCHIVE]   edit in a browser, modelled on RSS's Mode screen
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
@@ -46,6 +48,10 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "tot":
+		err = setTOT(args)
+	case "read":
+		err = readRadio(args)
 	case "ui":
 		err = ui(args)
 	case "dump":
@@ -158,7 +164,8 @@ func show(args []string) error {
 		return err
 	}
 	in := a.Info()
-	fmt.Printf("%s  serial %s  model %s  saved %s\n\n", args[0], a.Serial(), in.Model, in.Date)
+	fmt.Printf("%s  serial %s  model %s  saved %s\n", args[0], a.Serial(), in.Model, in.Date)
+	fmt.Printf("time-out timer %d s\n\n", c.TOT())
 	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   record")
 	for _, m := range c.Modes() {
 		sp := "25 kHz"
@@ -325,5 +332,23 @@ func setAlias(args []string) error {
 			return fmt.Errorf("mode %d has no alias", i+1)
 		}
 		return c.SetAlias(ms[i].AliasIndex, strings.ToUpper(args[3]))
+	})
+}
+
+func setTOT(args []string) error {
+	if len(args) != 3 {
+		return fmt.Errorf("tot needs ARCHIVE OUT SECONDS")
+	}
+	sec, err := strconv.Atoi(args[2])
+	if err != nil {
+		return fmt.Errorf("%q is not a number of seconds", args[2])
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		old := c.TOT()
+		if err := c.SetTOT(sec); err != nil {
+			return err
+		}
+		fmt.Printf("time-out timer %d s -> %d s\n", old, sec)
+		return nil
 	})
 }
