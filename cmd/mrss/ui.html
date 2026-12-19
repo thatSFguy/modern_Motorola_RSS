@@ -69,7 +69,15 @@
   .rw { padding: 10px 16px; }
   .rw .row { margin: 4px 0; }
   input.num { width: 5em; }
-  #rwForm .rwk { width: 11.5em; flex: none; color: var(--muted); }
+  .infobtn { width: 17px; height: 17px; padding: 0; margin-left: 4px; border-radius: 50%; font: italic bold 11px/15px Georgia, serif;
+    color: var(--accent, #1f5fa8); background: transparent; border: 1px solid currentColor; cursor: pointer; flex: none; vertical-align: middle; }
+  #title + .infobtn { margin-right: auto; margin-left: 6px; }
+  .infobtn:hover, .infobtn[aria-expanded="true"] { background: var(--accent, #1f5fa8); color: #fff; }
+  #tip { position: absolute; z-index: 20; max-width: 340px; padding: 10px 12px; background: var(--panel, #fff); color: inherit;
+    border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.18); font-size: 13px; line-height: 1.45; }
+  #tip[hidden] { display: none; }
+  #tip p { margin: 0 0 6px; } #tip p:last-child { margin: 0; }
+  #rwForm .rwk { width: 13em; flex: none; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -77,7 +85,7 @@
   <h1>Radius M1225</h1>
   <span class="info" id="info">No archive open</span>
   <span class="spacer"></span>
-  <label><button type="button" onclick="document.getElementById('file').click()">Open archive…</button>
+  <label><button type="button" id="openBtn" onclick="document.getElementById('file').click()">Open archive…</button>
     <input type="file" id="file" hidden></label>
   <button type="button" id="revert" disabled>Undo all changes</button>
   <input type="text" id="saveName" placeholder="MNEW" size="9" maxlength="8" title="RSS lists archives named M plus up to 7 letters or digits">
@@ -116,7 +124,7 @@
           <p class="note" id="aliasNote"></p>
         </fieldset>
         <fieldset>
-          <legend>Channel spacing</legend>
+          <legend id="spacingLegend">Channel spacing</legend>
           <div class="row">
             <label><input type="radio" name="sp" id="narrow"> 12.5 kHz</label>
             <label><input type="radio" name="sp" id="wide"> 20/25/30 kHz</label>
@@ -126,7 +134,7 @@
           <fieldset>
             <legend>RX</legend>
             <div class="row"><label class="k" for="rx">Frequency</label><input type="text" class="freq" id="rx" inputmode="decimal"></div>
-            <div class="row"><span class="k ro">Squelch</span><span class="ro" id="rxSq"></span></div>
+            <div class="row"><span class="k ro" id="rxSqLabel">Squelch</span><span class="ro" id="rxSq"></span></div>
           </fieldset>
           <div class="copy"><button type="button" id="copy" title="Copy RX to TX">&rarr;</button>Copy</div>
           <fieldset>
@@ -157,31 +165,31 @@
         </fieldset>
         <fieldset>
           <legend>Operation</legend>
-          <div class="row"><span class="k rwk">Unmute/mute type</span>
+          <div class="row"><span class="k rwk" id="muteLabel">Unmute/mute type</span>
             <label><input type="radio" name="andStd" value="1"> AND/STD</label>
             <label><input type="radio" name="andStd" value="0"> AND/OR</label></div>
-          <div class="row" id="startRow"><span class="k rwk">Start-up power</span>
+          <div class="row" id="startRow"><span class="k rwk" id="startLabel">Start-up power</span>
             <label><input type="radio" name="startHigh" value="0"> Low</label>
             <label><input type="radio" name="startHigh" value="1"> Hi</label>
             <span class="note" id="startNote">needs a Hi/Low Power button</span></div>
           <div class="row"><label class="k rwk" for="tot">Time-out timer (s)</label>
             <input type="text" class="num" id="tot" inputmode="numeric"> <span class="note">0–255</span></div>
-          <div class="row"><label><input type="checkbox" id="wRekey" data-k="totRekey"> TOT rekey delay</label>
-            <label><input type="checkbox" id="wCSQ" data-k="talkaroundCSQ"> Talkaround CSQ</label>
-            <label><input type="checkbox" id="wHandset" data-k="handset"> Handset</label></div>
+          <div class="row"><label id="rekeyLabel"><input type="checkbox" id="wRekey" data-k="totRekey"> TOT rekey delay</label>
+            <label id="csqLabel"><input type="checkbox" id="wCSQ" data-k="talkaroundCSQ"> Talkaround CSQ</label>
+            <label id="handsetLabel"><input type="checkbox" id="wHandset" data-k="handset"> Handset</label></div>
         </fieldset>
         <fieldset>
           <legend>Mobile</legend>
-          <div class="row"><span class="k rwk">Display colour</span>
+          <div class="row"><span class="k rwk" id="colorLabel">Display colour</span>
             <label><input type="radio" name="green" value="1"> Green</label>
             <label><input type="radio" name="green" value="0"> Amber</label></div>
-          <div class="row"><span class="k rwk">Maximum channels</span>
+          <div class="row"><span class="k rwk" id="chanLabel">Maximum channels</span>
             <label><input type="radio" name="channels" value="20"> 20</label>
             <label><input type="radio" name="channels" value="24"> 24</label></div>
         </fieldset>
         <fieldset>
           <legend>Advanced</legend>
-          <div class="row"><span class="k rwk">Power-up mode</span>
+          <div class="row"><span class="k rwk" id="powerupLabel">Power-up mode</span>
             <label><input type="radio" name="monitor" value="1"> Monitor</label>
             <label><input type="radio" name="monitor" value="0"> Standard</label></div>
           <div class="row"><label class="k rwk" for="wProto">Option board protocol</label>
@@ -215,6 +223,7 @@
     </div>
   </div>
 </div>
+<div id="tip" role="tooltip" hidden></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -312,7 +321,7 @@ function renderChanges() {
     lines.push(`Mode ${m.n} ${m.alias}: ${d.join("; ") || "record changed"}`);
   });
   box.hidden = false;
-  box.innerHTML = "<strong>Changes not yet saved to a file</strong><ul></ul>";
+  box.innerHTML = '<strong>Changes not yet saved to a file</strong> <span class="note">(they exist only in this page until you Save, Download or Write to radio)</span><ul></ul>';
   for (const l of lines) { const li = document.createElement("li"); li.textContent = l; box.querySelector("ul").appendChild(li); }
 }
 
@@ -496,6 +505,81 @@ $("jobWrite").onclick = async () => { $("jobWrite").disabled = true; try { await
 $("jobCancel").onclick = () => post("/api/job/confirm", { write: false });
 $("jobClose").onclick = () => { $("jobBox").hidden = true; };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("jobClose").hidden) $("jobBox").hidden = true; });
+
+
+// ---- Info icons: what each element does ----
+// Wording follows RSS 3.2's own help file where it has an entry.
+const BUTTONS_HELP = [
+  "What this front-panel option button does. One function per button; only Null may repeat.",
+  "Null/Opt Board Button: does nothing, or is left for an option board to use. Local/Distance: toggles lower receive sensitivity (Local) to cut interference from strong nearby signals; Distance is normal. Talkaround: toggles transmitting on the receive frequency, radio to radio, without the repeater.",
+  "Volume Set: hold to open the speaker and set the volume. Mon/VolSet: press to monitor (hear everything on the channel, tone or not); hold for volume set. Hi/Low Power: toggles high and low power (about 45 W and 25 W on a VHF mobile) and overrides each mode's power setting. Phone Repertoire: the phone dial list, for phone interconnect. LCD BackLight: toggles the display light.",
+];
+const INFO = [
+  ["#openBtn", ["Open an RSS archive (a 700-byte file named M…). The file is never changed: edits stay in this page until you Save."]],
+  ["#revert", ["Throw away every edit and go back to the archive as opened, or as last read from or written to the radio."]],
+  ["#saveName", ["The name Save and Download use. RSS's file dialog only lists names of M plus up to 7 letters or digits."]],
+  ["#save", ["Save the edits as a new archive beside the open file. It never overwrites a file."]],
+  ["#download", ["Download the edited archive through the browser, for example to copy into RSS's folder."]],
+  ["#port", ["The serial port the programming cable is on: /dev/ttyUSB0 on Linux, COMn on Windows. ↻ looks again. “simulator” is a pretend radio, there only with mrss ui -sim."]],
+  ["#readRadio", ["Read the radio (about 6 s), save the read as MR… beside the open file, and open it. Read only: the radio is not changed."]],
+  ["#writeRadio", ["Program the radio with what this page shows. First it reads the radio and saves that as MB… (your backup), and refuses an archive from a different radio.",
+    "Then it lists what will change and waits for your OK. It writes, reads back to check, and saves the result as MW…. About 18 s in all."]],
+  ["#title", ["A mode is RSS's word for a channel: receive and transmit frequencies with their settings. Pick one in the list on the left; the arrow keys move through it. N marks 12.5 kHz modes, * modes you have changed."]],
+  ["label[for=alias]", ["The name the radio's display shows for this mode, up to 8 characters. Modes pick a name from a shared alias table.",
+    "The box beside it renames that table entry, so every mode using the same alias changes too."]],
+  ["#spacingLegend", ["12.5 kHz is narrowband; 20/25/30 kHz is wideband. Match the other radios on the channel: with a mismatch you sound too loud and distorted to them, or they sound too quiet to you."]],
+  ["label[for=rx]", ["The frequency the radio listens on, in MHz. This radio is rated 150–174 MHz; mrss says so if the radio's synthesizer cannot make a frequency."]],
+  ["label[for=tx]", ["The frequency the radio transmits on, in MHz. The same as RX for simplex (radio to radio); different for a repeater, which listens on one frequency and retransmits on another. Leave it empty for receive only."]],
+  ["#copy", ["Copy the RX frequency to TX, making the mode simplex."]],
+  ["#rxSqLabel", ["What opens the speaker. CSQ (carrier squelch): any signal. TPL: only a signal carrying the right sub-audible tone (also called PL or CTCSS). DPL: only one with the right digital code (DCS).",
+    "On TX, the tone or code is sent so other radios with the same setting hear you. Shown, not editable: mrss has not decoded these bytes yet."]],
+  ["#raw", ["The mode's 15 bytes as stored in the radio, for reference and debugging."]],
+  ["label[for=wA]", BUTTONS_HELP], ["label[for=wB]", BUTTONS_HELP], ["label[for=wC]", BUTTONS_HELP],
+  ["label[for=wScan]", ["Scan/NuisDel: press to start scanning; while scanning, hold 1 s to drop a busy channel from the scan list until the radio is turned off (nuisance delete).",
+    "Scan/NuisDel/Prog: the same, and a hold can also enter scan-list programming to add or remove channels. Null: no scan button."]],
+  ["#muteLabel", ["Matters only on modes with a tone or code. Both need a carrier and the right tone or code to open the speaker.",
+    "AND/OR mutes the moment either goes away: quick, but drops out more when the signal fades. AND/STD waits for the sender's end-of-transmission signal to mute: steadier, but you may hear a squelch tail."]],
+  ["#startLabel", ["The power level the radio starts at when turned on. Available only when an option button is Hi/Low Power."]],
+  ["label[for=tot]", ["The longest one transmission may last, in seconds. Then the radio stops transmitting and sounds a low tone until you let go of PTT. It catches stuck microphones and long talkers. 0 turns it off; 0–255."]],
+  ["#rekeyLabel", ["After the time-out timer cuts a transmission, the user must wait 6 s before transmitting again."]],
+  ["#csqLabel", ["While in talkaround: checked, the radio transmits the same squelch code it receives with; unchecked, it keeps the mode's own TX code. Available only when an option button is Talkaround."]],
+  ["#handsetLabel", ["For a telephone-style handset: the loudspeaker mutes when the handset is lifted from its hang-up cup, and comes back when it is hung up."]],
+  ["#colorLabel", ["The colour of the display's backlight."]],
+  ["#chanLabel", ["The most modes (channels) the radio may hold: 20 or 24."]],
+  ["#powerupLabel", ["Monitor: the radio starts with tone squelch off, so you hear all activity on the channel. Standard: it starts with it on, so you hear only your own tone or code group."]],
+  ["label[for=wProto]", ["The protocol of an option board fitted inside the radio; its operator guide says which. MOOIS 2.0 needs Full Serial Interface. With no board, leave it as it is."]],
+  ["label[for=wBoard]", ["The interface an option board uses. None: no board. Simple SelCall: the board tells the radio a selective call came in. Simple Decoder Code: the board passes decoded digits (e.g. DTMF) to the radio. Full Serial Interface: data both ways over a synchronous serial link."]],
+];
+const tip = $("tip");
+let tipFor = null;
+function closeTip() { if (tipFor) tipFor.setAttribute("aria-expanded", "false"); tip.hidden = true; tipFor = null; }
+function openTip(btn, paras) {
+  closeTip();
+  tip.textContent = "";
+  for (const t of paras) { const p = document.createElement("p"); p.textContent = t; tip.appendChild(p); }
+  tip.hidden = false;
+  const r = btn.getBoundingClientRect();
+  const left = Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - tip.offsetWidth - 8);
+  tip.style.left = Math.max(8, left) + "px";
+  tip.style.top = (window.scrollY + r.bottom + 6) + "px";
+  btn.setAttribute("aria-expanded", "true");
+  tipFor = btn;
+}
+INFO.forEach(([sel, paras], i) => {
+  const el = document.querySelector(sel);
+  if (!el) { console.warn("info: no element for", sel); return; }
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "infobtn"; b.textContent = "i";
+  b.setAttribute("aria-label", "About " + (el.textContent.trim() || el.getAttribute("aria-label") || el.id || "this"));
+  b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-controls", "tip");
+  b.title = paras[0];
+  b.onclick = e => { e.stopPropagation(); tipFor === b ? closeTip() : openTip(b, paras); };
+  // After the element; inside a header/legend/label if that is what matched.
+  if (/^(LABEL|LEGEND|SPAN)$/.test(el.tagName)) el.appendChild(b); else el.insertAdjacentElement("afterend", b);
+});
+document.addEventListener("click", e => { if (tipFor && !tip.contains(e.target)) closeTip(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tipFor) { const b = tipFor; closeTip(); b.focus(); } });
+window.addEventListener("resize", closeTip);
 
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});
