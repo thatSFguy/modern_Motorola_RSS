@@ -84,6 +84,21 @@ codes are a table in 1225RSS.DLL. Power and Local/Distance are greyed in
 RSS when an option button sets them; mrss refuses to change them then.
 Signalling and Phone systems need an option board and are not decoded.
 
+### Scan screen (F8)
+
+Established on 2026-12-19 from 19 RSS 3.2 saves, one setting changed in
+each; `TestModesMatchRSS` reproduces every one. RSS opens the screen only
+when the Scan button is Scan/NuisDel(/Prog), but the bytes are there in
+every codeplug. RSS's rules, which mrss follows:
+
+- Times are kept in 16.5 ms steps; RSS shows them to three decimals
+  (61 = 1.007 s). Hang time 0.1–4.191 s, sampling rate 0.6–4.191 s.
+- Turning priority on sets the sampling rate to 0x37 (0.908 s) and the
+  priority channel to mode 1; turning it off sets both bytes to 0xFF.
+- Each time a priority channel is chosen, RSS takes it off the scan list
+  (and never puts it back).
+- RSS will not save Dual Priority with fewer than two modes in the list.
+
 ### Synthesizer word
 
 Decoded in 1225RSS.DLL at seg2:2868, with the arithmetic at seg2:29b0.
@@ -123,7 +138,11 @@ the check byte. Edits here must fix it, as RSS does.
 | 0x42 | Flags: 0x01 24 channels (else 20), 0x04 Talkaround CSQ, 0x08 amber (else green), 0x10 start-up power Hi, 0x20 unmute AND/STD (else AND/OR), 0x40 TOT rekey delay, 0x80 power up in Monitor. 0x02 not seen to change | Confirmed |
 | 0x43 | Time-out timer, seconds, 0–255 (RSS calls 300 out of range) | Confirmed in RSS 3.2: 60 → 15 changed only 0x43 (0x3C → 0x0F) and 0x6B |
 | 0x46 | 0x20 handset enable; other bits kept | Confirmed |
-| 0x49 | 0x10 scan button programs the scan list; 0x20 is set in MM-RADIO, meaning not known | Confirmed for 0x10 |
+| 0x47 | Scan: priority sampling rate, 16.5 ms units (0.6–4.191 s); 0xFF with no priority | Confirmed |
+| 0x48 | Scan: hang time, 16.5 ms units (0.1–4.191 s) | Confirmed |
+| 0x49 | 0x10 scan button programs the scan list. Scan screen: 0x80 dual priority, 0x40 single priority, 0x20 scan talkback, 0x08 priority channel tone, 0x02 active channel tone | Confirmed |
+| 0x4C–0x4D | Scan list, big-endian: bit n−1 for mode n (modes 1–16) | Confirmed |
+| 0x4F | Scan: priority one channel (mode number); 0xFF with no priority | Confirmed |
 | 0x5A | Option board: 0x00 None, 0x01 Simple SelCall, 0x02 Simple Decoder Code, 0x13 Full Serial Interface; 0x40 MOOIS 2.0 (RSS then forces Full Serial: 0x53) | Confirmed |
 | 0x5C–0x5D | End of the used part of the codeplug (0x01AD on the bench radio), moved past the talkaround table | Confirmed |
 | 0x69–0x6A | Radio address of the talkaround table, 0 when there is none | Confirmed |

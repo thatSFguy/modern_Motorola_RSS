@@ -41,7 +41,9 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 		case "MREAD", "MA2R", "MADD", "MADD6", "MADDC", "MDEL", "MCPY", "MTADD", "MTDEL", "MALIAS", "MALIAS2", "MALIAS3",
 			"MQ1", "MQ2", "MQ3", "MQ4", "MQ5", "MQ6", "MQ7", "MQ8", "MQ9",
 			"MT1", "MT2", "MT3", "MT4", "MT5", "MT6", "MT7",
-			"MC1", "MC2", "MC3", "MC4", "MC5", "MC6", "MC7", "MC8", "MC9", "MCA":
+			"MC1", "MC2", "MC3", "MC4", "MC5", "MC6", "MC7", "MC8", "MC9", "MCA",
+			"MS0", "MSA", "MSB", "MSC", "MSE", "MH1", "MH2", "MP1", "MP3", "ML2", "ML9", "MLD", "MLA",
+			"MDP", "MPT", "MPC", "MNP", "MPR", "MDQ":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -182,6 +184,41 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MNOBTN", "MC8", opt(func(o *codeplug.ModeOptions) { o.PowerHigh = false })},
 		{"MREAD", "MC9", both(sq(tpl(67), csq), opt(func(o *codeplug.ModeOptions) { o.BusyInhibit = true }))},
 		{"MREAD", "MCA", both(sq(csq, dpl("023")), opt(func(o *codeplug.ModeOptions) { o.BusyInhibit = true }))},
+	}...)
+	// The Scan screen, from MS1 (scan button Scan/NuisDel/Prog, list 1 and 3).
+	scan := func(f func(*codeplug.Scan)) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error {
+			s := c.Scan()
+			f(&s)
+			return c.SetScan(s)
+		}
+	}
+	list := func(s *codeplug.Scan, m ...int) { s.List = append(s.List, m...) }
+	cases = append(cases, []struct {
+		base, want string
+		do         func(*codeplug.Codeplug) error
+	}{
+		{"MS1", "MS0", scan(func(s *codeplug.Scan) {})},
+		{"MS1", "MSA", scan(func(s *codeplug.Scan) { s.TalkBack = true })},
+		{"MS1", "MSB", scan(func(s *codeplug.Scan) { s.ActiveTone = true })},
+		{"MS1", "MSC", scan(func(s *codeplug.Scan) { s.Priority = "Single Priority" })},
+		{"MS1", "MSE", scan(func(s *codeplug.Scan) { s.HangTime = 2 })},
+		{"MS1", "MH1", scan(func(s *codeplug.Scan) { s.HangTime = 0.1 })},
+		{"MS1", "MH2", scan(func(s *codeplug.Scan) { s.HangTime = 4 })},
+		{"MS1", "MP1", both(scan(func(s *codeplug.Scan) { s.Priority = "Single Priority" }),
+			scan(func(s *codeplug.Scan) { s.PriorityMode = 2 }))},
+		{"MS1", "MP3", scan(func(s *codeplug.Scan) { s.Priority = "Single Priority" })},
+		{"MS1", "ML2", scan(func(s *codeplug.Scan) { list(s, 2) })},
+		{"MS1", "ML9", scan(func(s *codeplug.Scan) { list(s, 9) })},
+		{"MS1", "MLD", scan(func(s *codeplug.Scan) { list(s, 13) })},
+		{"MS1", "MLA", scan(func(s *codeplug.Scan) { s.List = []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13} })},
+		{"MLA", "MDP", scan(func(s *codeplug.Scan) { s.Priority = "Dual Priority" })},
+		{"MDP", "MPT", scan(func(s *codeplug.Scan) { s.PriorityTone = true })},
+		{"MDP", "MPR", scan(func(s *codeplug.Scan) { s.SampleRate = 2 })},
+		// Arrowing to 3 chose 2 on the way; RSS took both off the list.
+		{"MDP", "MPC", both(scan(func(s *codeplug.Scan) { s.PriorityMode = 2 }), scan(func(s *codeplug.Scan) { s.PriorityMode = 3 }))},
+		{"MDP", "MNP", scan(func(s *codeplug.Scan) { s.Priority = "Non-priority" })},
+		{"ML2", "MDQ", scan(func(s *codeplug.Scan) { s.Priority = "Dual Priority" })},
 	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {

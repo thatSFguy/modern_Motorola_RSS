@@ -170,10 +170,14 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 		0x5c: true, 0x5d: true, 0x69: true, 0x6a: true} // talkaround: used end, table address
 	if herr == nil && werr == nil {
 		out = append(out, codeplug.Changes(hc.RadioWide(), wc.RadioWide())...)
+		out = append(out, codeplug.ScanChanges(hc.Scan(), wc.Scan())...)
+		for _, o := range []int{0x47, 0x48, 0x4c, 0x4d, 0x4f} {
+			known[o] = true
+		}
 		if have[0x46]&^0x20 == want[0x46]&^0x20 {
 			known[0x46] = true
 		}
-		if have[0x49]&^0x10 == want[0x49]&^0x10 {
+		if have[0x49]&^0xfa == want[0x49]&^0xfa { // 0x10 scan button, the rest Scan screen
 			known[0x49] = true
 		}
 		if have[0x5a]&^0x53 == want[0x5a]&^0x53 {

@@ -35,6 +35,9 @@ const usage = `usage:
   mrss squelch ARCHIVE OUT MODE RX [TX]   csq, tpl:100.0, dpl:023 or inv:023 (TX defaults to RX)
   mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit on busy / busy lockout),
                                      xpand, high (power), local
+  mrss scan ARCHIVE OUT KEY=VALUE...   the Scan screen: list=1,3,5|all|none talkback=on
+                                     activetone=on priority=none|single|dual prio=MODE
+                                     priotone=on hang=SECONDS sample=SECONDS
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -66,6 +69,8 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "scan":
+		err = scanCmd(args)
 	case "squelch":
 		err = squelchCmd(args)
 	case "options":
@@ -196,6 +201,11 @@ func show(args []string) error {
 	fmt.Println("Radio Wide:")
 	for _, f := range c.RadioWide().Fields() {
 		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
+	}
+	fmt.Println()
+	fmt.Println("Scan (F8):")
+	for _, l := range scanText(c) {
+		fmt.Println("  " + l)
 	}
 	fmt.Println()
 	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   RX squelch     TX squelch     options")
@@ -641,6 +651,117 @@ func optionsCmd(args []string) error {
 			return err
 		}
 		fmt.Printf("mode %d: %s\n", i+1, strings.Join(optionWords(c.Modes()[i]), " "))
+		return nil
+	})
+}
+
+func scanText(c *codeplug.Codeplug) []string {
+	s := c.Scan()
+	on := map[bool]string{true: "on", false: "off"}
+	list := "none"
+	if len(s.List) > 0 {
+		list = strings.Trim(strings.ReplaceAll(fmt.Sprint(s.List), " ", ","), "[]")
+	}
+	out := []string{
+		fmt.Sprintf("Scan list (list)        %s", list),
+		fmt.Sprintf("Scan talkback           %s", on[s.TalkBack]),
+		fmt.Sprintf("Active channel tone     %s", on[s.ActiveTone]),
+		fmt.Sprintf("Scan hang time (hang)   %.3f s", s.HangTime),
+		fmt.Sprintf("Priority type           %s", s.Priority),
+	}
+	if s.Priority != "Non-priority" {
+		out = append(out,
+			fmt.Sprintf("Priority one channel    mode %d (prio)", s.PriorityMode),
+			fmt.Sprintf("Priority sampling rate  %.3f s (sample)", s.SampleRate),
+			fmt.Sprintf("Priority channel tone   %s (priotone)", on[s.PriorityTone]))
+	}
+	if !c.ScanAvailable() {
+		out = append(out, "(RSS shows the Scan screen only with a scan button: set scan= on the Radio Wide screen)")
+	}
+	return out
+}
+
+func scanCmd(args []string) error {
+	if len(args) < 3 {
+		return errors.New("scan ARCHIVE OUT KEY=VALUE...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		s := c.Scan()
+		for _, kv := range args[2:] {
+			k, v, ok := strings.Cut(strings.ToLower(kv), "=")
+			if !ok {
+				return fmt.Errorf("%q: give KEY=VALUE", kv)
+			}
+			flag := func() (bool, error) {
+				switch v {
+				case "on", "yes", "true", "1":
+					return true, nil
+				case "off", "no", "false", "0":
+					return false, nil
+				}
+				return false, fmt.Errorf("%q: give on or off", kv)
+			}
+			secs := func() (float64, error) {
+				f, err := strconv.ParseFloat(strings.TrimSuffix(v, "s"), 64)
+				if err != nil {
+					return 0, fmt.Errorf("%q: give seconds", kv)
+				}
+				return f, nil
+			}
+			var err error
+			switch k {
+			case "list":
+				s.List = nil
+				switch v {
+				case "none":
+				case "all":
+					for n := 1; n <= min(len(ms), 16); n++ {
+						s.List = append(s.List, n)
+					}
+				default:
+					for _, p := range strings.Split(v, ",") {
+						n, err := pick(ms, p)
+						if err != nil {
+							return err
+						}
+						s.List = append(s.List, n+1)
+					}
+				}
+			case "talkback":
+				s.TalkBack, err = flag()
+			case "activetone":
+				s.ActiveTone, err = flag()
+			case "priotone":
+				s.PriorityTone, err = flag()
+			case "hang":
+				s.HangTime, err = secs()
+			case "sample":
+				s.SampleRate, err = secs()
+			case "priority":
+				t, ok := map[string]string{"none": "Non-priority", "non": "Non-priority", "single": "Single Priority", "dual": "Dual Priority"}[v]
+				if !ok {
+					return fmt.Errorf("%q: priority is none, single or dual", kv)
+				}
+				s.Priority = t
+			case "prio":
+				n, err := pick(ms, v)
+				if err != nil {
+					return err
+				}
+				s.PriorityMode = n + 1
+			default:
+				return fmt.Errorf("%q: keys are list talkback activetone priority prio priotone hang sample", kv)
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if err := c.SetScan(s); err != nil {
+			return err
+		}
+		for _, l := range scanText(c) {
+			fmt.Println(l)
+		}
 		return nil
 	})
 }

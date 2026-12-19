@@ -37,6 +37,9 @@
     padding: 8px 18px; margin-bottom: -1px; font-size: 14px; color: var(--muted); cursor: pointer; }
   .tabs [role=tab][aria-selected=true] { background: var(--panel); border-color: var(--line); color: inherit; font-weight: 600; }
   .tabs [role=tab]:hover { color: inherit; }
+  .scanlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(8, auto); grid-auto-flow: column; gap: 4px 24px; margin-bottom: 8px; }
+  .scanlist label { display: flex; gap: 8px; align-items: center; }
+  .scanlist .n { width: 2em; text-align: right; color: var(--muted, #666); }
   .listbar { display: flex; gap: 6px; align-items: center; padding: 8px 6px 2px; border-top: 1px solid var(--line); margin-top: 6px; }
   .listbar .note { margin-left: auto; }
   .tabs .dot { color: var(--changed); font-weight: bold; }
@@ -120,6 +123,7 @@
   <div class="tabs" role="tablist" aria-label="Codeplug sections">
     <button type="button" role="tab" id="tabBtnChannels" aria-controls="tabChannels" aria-selected="true">Channels <span class="dot" id="dotChannels" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnScan" aria-controls="tabScan" aria-selected="false" tabindex="-1">Scan <span class="dot" id="dotScan" hidden title="changed">•</span></button>
   </div>
   <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
   <div class="panel">
@@ -248,6 +252,38 @@
       </form>
     </div>
   </section>
+  <section id="tabScan" role="tabpanel" aria-labelledby="tabBtnScan" hidden>
+    <div class="panel">
+      <form id="scForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px">Scan <span class="note">(RSS F8)</span></h2>
+        <p class="note" id="scNote"></p>
+        <fieldset>
+          <legend>Scan options</legend>
+          <div class="row"><label><input type="checkbox" id="scTalkBack"> <span id="scTalkBackLabel">Scan talkback</span></label>
+            <label><input type="checkbox" id="scActive"> <span id="scActiveLabel">Active channel tone</span></label></div>
+          <div class="row"><label class="k rwk" for="scHang">Scan hang time</label>
+            <input type="number" id="scHang" min="0.1" max="4.191" step="0.0165" style="width:7em"> s</div>
+          <div class="row"><label class="k rwk" for="scPriority">Priority type</label><select id="scPriority"></select></div>
+        </fieldset>
+        <fieldset id="scPrioBox">
+          <legend>Priority options</legend>
+          <div class="row"><label class="k rwk" for="scPrioMode">Priority one channel</label><select id="scPrioMode"></select></div>
+          <div class="row"><label class="k rwk" for="scSample">Priority sampling rate</label>
+            <input type="number" id="scSample" min="0.6" max="4.191" step="0.0165" style="width:7em"> s</div>
+          <div class="row"><label><input type="checkbox" id="scPrioTone"> <span id="scPrioToneLabel">Priority channel tone</span></label></div>
+        </fieldset>
+        <fieldset>
+          <legend id="scListLabel">Scan list</legend>
+          <div class="scanlist" id="scList"></div>
+          <div class="row"><button type="button" id="scAll">Enable all</button> <button type="button" id="scNone">Clear</button></div>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="scReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </section>
   <div class="panel changes" id="changes" hidden></div>
 </main>
 <div id="jobBox" hidden role="dialog" aria-modal="true" aria-labelledby="jobTitle">
@@ -345,6 +381,7 @@ function render() {
   $("delMode").disabled = st.modes.length <= 1;
   fill();
   fillWide();
+  fillScan();
   renderChanges();
 }
 
@@ -409,10 +446,11 @@ function choose(i) { if (i < 0 || i >= st.modes.length) return; sel = i; render(
 function renderChanges() {
   const box = $("changes");
   $("dotWide").hidden = !(st.wideChanges || []).length;
+  $("dotScan").hidden = !(st.scanChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of st.wideChanges || []) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -558,6 +596,53 @@ $("rwForm").onsubmit = async e => {
   } catch (err) { say(err.message, "err"); }
 };
 
+// ---- Scan (RSS F8) ----
+function fillScan() {
+  const sc = st.scan;
+  $("scNote").textContent = st.scanOK ? "" : "RSS opens this screen only when the Scan button is set (Radio wide tab). The radio keeps these settings either way.";
+  $("scTalkBack").checked = sc.talkBack; $("scActive").checked = sc.activeTone;
+  $("scHang").value = sc.hangTime;
+  options($("scPriority"), st.choices.priority, sc.priority);
+  const pm = $("scPrioMode"); pm.textContent = "";
+  for (const m of st.modes) { const o = document.createElement("option"); o.value = m.n; o.textContent = `${m.n}  ${m.aliasIndex < 0 ? "(" + m.n + ")" : m.alias}`; pm.appendChild(o); }
+  pm.value = sc.priorityMode || 1;
+  $("scSample").value = sc.sampleRate || 0.908;
+  $("scPrioTone").checked = sc.priorityTone;
+  const box = $("scList"); box.textContent = "";
+  const n = Math.min(st.modes.length, 16);
+  for (let i = 1; i <= 16; i++) {
+    const m = st.modes[i - 1];
+    const l = document.createElement("label");
+    l.innerHTML = `<span class="n"></span><input type="checkbox"><span></span>`;
+    l.querySelector(".n").textContent = i;
+    const cb = l.querySelector("input"); cb.value = i; cb.checked = sc.list?.includes(i); cb.disabled = i > n;
+    l.lastChild.textContent = m ? (m.aliasIndex < 0 ? `(${m.n})` : m.alias) : "—";
+    box.appendChild(l);
+  }
+  scPrioShown();
+}
+function scPrioShown() { $("scPrioBox").hidden = $("scPriority").value === st.choices.priority[0]; }
+$("scPriority").onchange = scPrioShown;
+$("scAll").onclick = () => { for (const cb of $("scList").querySelectorAll("input")) if (!cb.disabled) cb.checked = true; };
+$("scNone").onclick = () => { for (const cb of $("scList").querySelectorAll("input")) cb.checked = false; };
+$("scReset").onclick = () => fillScan();
+$("scForm").onsubmit = async e => {
+  e.preventDefault();
+  const prio = $("scPriority").value !== st.choices.priority[0];
+  const body = {
+    talkBack: $("scTalkBack").checked, activeTone: $("scActive").checked, priority: $("scPriority").value,
+    hangTime: Number($("scHang").value),
+    sampleRate: prio ? Number($("scSample").value) : 0, priorityMode: prio ? Number($("scPrioMode").value) : 0,
+    priorityTone: prio && $("scPrioTone").checked,
+    list: [...$("scList").querySelectorAll("input:checked")].map(cb => Number(cb.value)),
+  };
+  try {
+    await load(await post("/api/scan", body));
+    const gone = prio && body.list.includes(body.priorityMode) ? ` Mode ${body.priorityMode}, the priority channel, left the scan list, as in RSS.` : "";
+    say("Scan updated. Save, or Write to radio." + gone, "ok");
+  } catch (err) { say(err.message, "err"); }
+};
+
 // ---- Radio: read and write over the programming cable ----
 async function listPorts() {
   try {
@@ -649,7 +734,7 @@ $("copyMode").onclick = () => {
 };
 
 // ---- Tabs: Channels and Radio wide ----
-const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"]];
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnScan", "tabScan"]];
 function showTab(btnId, focus) {
   for (const [b, p] of TABS) {
     const on = b === btnId;
@@ -702,6 +787,15 @@ const INFO = [
   ["#ldLabel", ["Local lowers receiver sensitivity on this mode, to cut interference near strong transmitters; Distance is full sensitivity. RSS greys it out when an option button is Local/Distance."]],
   ["#rxSqLabel", ["What opens the speaker. CSQ (carrier squelch): any signal. TPL: only a signal carrying the right sub-audible tone (also called PL or CTCSS). DPL: only one with the right digital code (DCS).",
     "INV.DPL listens for the code inverted. The second list picks the tone (with Motorola's two-letter code) or the DPL code, from RSS's own lists."]],
+  ["#scTalkBackLabel", ["On: when you transmit during scan hang time, the radio transmits on the channel it stopped on. Off: it always transmits on the home channel (the mode you started scan from)."]],
+  ["#scActiveLabel", ["A short tone when scan stops on an active channel."]],
+  ["label[for=scHang]", ["How long scan waits on a channel after a transmission ends, or after you release PTT, before it scans on: time to answer. 0.1–4.191 s, kept in steps of 0.0165 s."]],
+  ["label[for=scPriority]", ["Non-priority: every channel in the list is checked equally.",
+    "Single: the priority one channel is checked more often than the rest. Dual: so is the mode you started scan from, after priority one. Dual needs at least two other modes in the list."]],
+  ["label[for=scPrioMode]", ["The mode checked first. It is scanned without being in the list: RSS takes it off the list each time you choose it, and so does mrss."]],
+  ["label[for=scSample]", ["How often the radio looks at the priority channels while it sits on another channel: 0.6–4.191 s."]],
+  ["#scPrioToneLabel", ["A tone when scan stops on a priority channel."]],
+  ["#scListLabel", ["The modes scan visits; the radio has one list. The first 16 modes can be in it."]],
   ["#addMode", ["Add a mode after the last, as RSS's Add does: a copy of mode 1 that shows its number. The radio holds up to Maximum channels (Radio wide tab)."]],
   ["#delMode", ["Delete the selected mode. The modes after it move up one. If no other mode shows its alias, the alias leaves the table, as in RSS."]],
   ["label[for=copyTo]", ["Overwrite another mode with this one: frequencies, alias and every setting, as RSS's Copy does. The number of modes does not change."]],
@@ -755,6 +849,7 @@ window.addEventListener("resize", closeTip);
 
 if (location.hash === "#wide") showTab("tabBtnWide");
 else if (location.hash === "#channels") showTab("tabBtnChannels");
+else if (location.hash === "#scan") showTab("tabBtnScan");
 else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});

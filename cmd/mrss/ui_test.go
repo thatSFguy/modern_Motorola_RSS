@@ -291,6 +291,7 @@ func TestUIModeOps(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/mode", ses.editMode)
 	mux.HandleFunc("POST /api/modeop", ses.modeOp)
+	mux.HandleFunc("POST /api/scan", ses.setScan)
 	h := localOnly(mux)
 
 	code, v := do(t, h, "POST", "/api/modeop", `{"op":"add"}`)
@@ -338,5 +339,13 @@ func TestUIModeOps(t *testing.T) {
 	if code, _ := do(t, h, "POST", "/api/mode", `{"n":1,"rx":"151.82","tx":"151.82","narrow":false,"aliasIndex":1,`+
 		`"rxSq":{"type":"DPL","code":"024"},"txSq":{"type":"CSQ"}}`); code != 400 {
 		t.Error("DPL 024 accepted")
+	}
+	// The Scan screen.
+	code, v = do(t, h, "POST", "/api/scan", `{"talkBack":true,"priority":"Non-priority","hangTime":2,"list":[1]}`)
+	if code != 200 || fmt.Sprint(v["scan"].(map[string]any)["list"]) != "[1]" || len(v["scanChanges"].([]any)) == 0 {
+		t.Fatalf("scan: %d %v", code, v)
+	}
+	if code, _ := do(t, h, "POST", "/api/scan", `{"priority":"Non-priority","hangTime":9}`); code != 400 {
+		t.Error("hang time 9 s accepted")
 	}
 }

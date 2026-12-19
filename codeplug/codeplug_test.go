@@ -3,6 +3,7 @@ package codeplug
 import (
 	"bytes"
 	"encoding/hex"
+	"fmt"
 	"testing"
 )
 
@@ -492,5 +493,53 @@ func TestAddDeleteCopy(t *testing.T) {
 	before := append([]byte(nil), img...)
 	if c.DeleteMode(99) == nil || !bytes.Equal(img, before) {
 		t.Error("bad delete accepted or changed the image")
+	}
+}
+
+func TestScan(t *testing.T) {
+	img, c := benchLayout(t)
+	s := c.Scan()
+	s.List = []int{2, 3, 4}
+	s.Priority, s.PriorityMode, s.SampleRate, s.HangTime = "Dual Priority", 2, 1.5, 3
+	s.TalkBack, s.PriorityTone = true, true
+	if err := c.SetScan(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Scan()
+	// The priority channel leaves the list, as in RSS.
+	if fmt.Sprint(got.List) != "[3 4]" || got.Priority != "Dual Priority" || got.PriorityMode != 2 ||
+		got.SampleRate != 1.502 || got.HangTime != 3.003 || !got.TalkBack || !got.PriorityTone || got.ActiveTone {
+		t.Errorf("read back %+v", got)
+	}
+	before := append([]byte(nil), img...)
+	bad := []func(*Scan){
+		func(s *Scan) { s.HangTime = 5 },
+		func(s *Scan) { s.HangTime = 0 },
+		func(s *Scan) { s.SampleRate = 0.5 },
+		func(s *Scan) { s.List = append(s.List, 17) },
+		func(s *Scan) { s.List = []int{2, 3}; s.PriorityMode = 3 }, // dual with one left
+		func(s *Scan) { s.Priority = "Triple" },
+		func(s *Scan) { s.PriorityMode = 99 },
+	}
+	for i, f := range bad {
+		s := c.Scan()
+		f(&s)
+		if c.SetScan(s) == nil {
+			t.Errorf("bad scan %d accepted", i)
+		}
+	}
+	if !bytes.Equal(img, before) {
+		t.Error("a refused scan changed the codeplug")
+	}
+	s = c.Scan()
+	s.Priority = "Non-priority"
+	if err := c.SetScan(s); err != nil {
+		t.Fatal(err)
+	}
+	if g := c.Scan(); g.PriorityMode != 0 || g.SampleRate != 0 || g.PriorityTone || img[0x47] != 0xff || img[0x4f] != 0xff {
+		t.Errorf("non-priority: %+v", g)
 	}
 }
