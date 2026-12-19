@@ -13,8 +13,9 @@ import (
 //	0x46       0x08 external mic audio, 0x02 RX audio unmuted/flat
 //	           (pin 11), 0x01 TX flat audio post-limiter (pin 5); 0x20 is
 //	           the handset (Radio Wide)
-//	0x52       accessory type 1–4 (AccTypes); 0x80 once any pin differs
-//	           from the type's preset (RSS shows Acc Custom: Yes)
+//	0x52       accessory type (accTypeCode: 1, 2, 3, 8); 0x80 once a pin
+//	           is changed from the type's preset (RSS shows Acc Custom: Yes).
+//	           Choosing a type loads its preset into every pin.
 //	0x53       power-up delay, 16.5 ms units (0.1–4.2 s)
 //	0x54–0x59  one byte per pin (pinByte): 0x80 output, 0x40 active high,
 //	           0x20 debounce, low bits the function's place in its list
@@ -37,8 +38,11 @@ type Pin struct {
 	ActiveHigh bool   `json:"activeHigh"`
 }
 
-// AccTypes are RSS's Acc External choices, in its order (codes 1–4).
+// AccTypes are RSS's Acc External choices, in its order.
 var AccTypes = []string{"General I/O", "Remote", "Phone Patch", "Public Address"}
+
+// accTypeCode is each type's value in 0x52 (RSS saves: Public Address is 8).
+var accTypeCode = map[string]byte{"General I/O": 1, "Remote": 2, "Phone Patch": 3, "Public Address": 8}
 
 // OutputFunctions and InputFunctions are RSS's lists for output and input
 // pins; a pin byte's low bits are the place in its list.
@@ -87,8 +91,10 @@ func (c *Codeplug) Accessories() Accessories {
 		ExtMic:       c.img[audioByte]&extMicBit != 0,
 		TXPost:       c.img[audioByte]&txPostBit != 0,
 	}
-	if t := int(c.img[accType] &^ accCustom); t >= 1 && t <= len(AccTypes) {
-		a.Type = AccTypes[t-1]
+	for name, code := range accTypeCode {
+		if c.img[accType]&^accCustom == code {
+			a.Type = name
+		}
 	}
 	for _, p := range AccPins {
 		b := c.img[p.At]
@@ -112,11 +118,12 @@ func (c *Codeplug) Accessories() Accessories {
 // type's preset pins (AccPresets).
 func (c *Codeplug) SetAccessories(a Accessories) error {
 	old := c.Accessories()
-	t := slices.Index(AccTypes, a.Type)
-	if a.Type == old.Type {
-		t = int(c.img[accType]&^accCustom) - 1 // keep it, even one not understood
-	} else if t < 0 {
-		return fmt.Errorf("accessory type %q: RSS offers %v", a.Type, AccTypes)
+	code := c.img[accType] &^ accCustom // kept, even one not understood
+	if a.Type != old.Type {
+		var ok bool
+		if code, ok = accTypeCode[a.Type]; !ok {
+			return fmt.Errorf("accessory type %q: RSS offers %v", a.Type, AccTypes)
+		}
 	}
 	if len(a.Pins) != len(AccPins) {
 		return fmt.Errorf("give all %d accessory pins", len(AccPins))
@@ -160,35 +167,21 @@ func (c *Codeplug) SetAccessories(a Accessories) error {
 	}
 	custom := c.img[accType] & accCustom
 	if a.Type != old.Type {
-		// A new type loads its preset; pins given that differ from the
-		// old ones are applied on top.
-		preset, ok := AccPresets[a.Type]
-		if !ok {
-			return fmt.Errorf("the pin preset for %s is not known yet", a.Type)
-		}
-		for i, p := range AccPins {
-			if pins[i] == c.img[p.At] {
-				pins[i] = preset[i]
-			}
-		}
+		// As RSS: a new type loads its preset into every pin and is no
+		// longer custom. Pin changes in the same call are ignored.
+		pins = AccPresets[a.Type]
 		custom = 0
-	}
-	for i, p := range AccPins {
-		if pins[i] != c.img[p.At] && a.Type == old.Type {
-			custom = accCustom
+	} else {
+		for i, p := range AccPins {
+			if pins[i] != c.img[p.At] {
+				custom = accCustom
+			}
 		}
 	}
 	for i, p := range AccPins {
 		c.img[p.At] = pins[i]
 	}
-	if a.Type != old.Type {
-		for i := range AccPins {
-			if pins[i] != AccPresets[a.Type][i] {
-				custom = accCustom
-			}
-		}
-	}
-	c.img[accType] = byte(t+1) | custom
+	c.img[accType] = code | custom
 	c.img[accDelay] = delay
 	au := c.img[audioByte] &^ (rxFlatBit | extMicBit | txPostBit)
 	if a.RXUnmuted {
@@ -205,10 +198,13 @@ func (c *Codeplug) SetAccessories(a Accessories) error {
 	return nil
 }
 
-// AccPresets are the pin bytes, in AccPins order, RSS loads for each type.
+// AccPresets are the pin bytes, in AccPins order, RSS loads for each type
+// (from RSS saves ME1, MY8, MY9, MZ1, MZ2).
 var AccPresets = map[string][6]byte{
-	"General I/O": {0xc0, 0x00, 0x80, 0x00, 0x00, 0x00},
-	"Remote":      {0xc0, 0x00, 0x80, 0x00, 0x00, 0x22}, // pin 14 I/O Hook, debounce
+	"General I/O":    {0xc0, 0x00, 0x80, 0x00, 0x00, 0x00},
+	"Remote":         {0xc0, 0x00, 0x80, 0x00, 0x00, 0x22}, // pin 14 I/O Hook, debounce
+	"Phone Patch":    {0xc0, 0x00, 0x82, 0x00, 0x00, 0x83}, // pin 8 PL/DPL - CSQ Detect, pin 14 CSQ Detect
+	"Public Address": {0xc0, 0x00, 0x00, 0x00, 0x00, 0x24}, // pin 8 input, pin 14 Public Address, debounce
 }
 
 // AccChanges lists what differs between two External Accessories screens.

@@ -46,7 +46,8 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 			"MDP", "MPT", "MPC", "MNP", "MPR", "MDQ",
 			"ME1", "ME2", "ME3", "ME4", "ME5", "ME6", "ME7", "MY8", "MY9",
 			"MX01", "MX02", "MX03", "MX04", "MX05", "MX06", "MX07", "MX08", "MX09", "MX10", "MX11",
-			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21":
+			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21",
+			"MCUST", "MZ1", "MZ2", "MZ3":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -275,6 +276,10 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MREAD", "MX21", pin(5, func(p *codeplug.Pin) { p.ActiveHigh = true })},
 		{"MREAD", "MY8", acc(func(a *codeplug.Accessories) { a.Type = "Phone Patch" })},
 		{"MREAD", "MY9", acc(func(a *codeplug.Accessories) { a.Type = "Public Address" })},
+		// A new type replaces every pin with its preset, custom or not.
+		{"MY8", "MZ1", acc(func(a *codeplug.Accessories) { a.Type = "General I/O" })},
+		{"MCUST", "MZ2", acc(func(a *codeplug.Accessories) { a.Type = "Remote" })},
+		{"MCUST", "MZ3", acc(func(a *codeplug.Accessories) {})},
 	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {

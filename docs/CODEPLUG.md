@@ -87,18 +87,17 @@ Signalling and Phone systems need an option board and are not decoded.
 ### External Accessories (F4)
 
 From RSS 3.2 saves on 2026-12-19, one setting changed in each (ME1–ME7,
-MX01–MX13 reproduced byte for byte; the rest of the batch was lost in a
-crash before it could be checked):
+MX01–MX21, MY8–MY9 and MZ1–MZ3 reproduced byte for byte):
 
 | Offset | What |
 |---|---|
 | 0x46 | 0x08 External Mic. Audio, 0x02 RX audio Unmuted/Flat (continuous discriminator audio on pin 11), 0x01 TX flat audio Post limiter (pin 5). 0x20 is the handset |
-| 0x52 | Acc External 1 General I/O, 2 Remote, 3 Phone Patch, 4 Public Address; 0x80 once a pin differs from the preset (Acc Custom) |
+| 0x52 | Acc External 1 General I/O, 2 Remote, 3 Phone Patch, 8 Public Address; 0x80 once a pin is changed from the preset (Acc Custom). Choosing a type loads its preset into every pin and clears 0x80 |
 | 0x53 | Power-up delay, 16.5 ms units, 0.1–4.2 s. RSS rewrites it from the shown value (2.5 s: 0x97 → 0x98) whenever focus passes through the field |
 | 0x54 | Pin 6 (input) |
 | 0x55 | Pin 9 (input) |
 | 0x56 | Pin 8 (input or output) |
-| 0x57 | Pin 12 (input or output); by elimination, not yet confirmed |
+| 0x57 | Pin 12 (input or output) |
 | 0x58 | Pin 14 (input or output); RSS's Remote preset sets 0x22 here (I/O Hook, debounce) |
 | 0x59 | Pin 4 (output) |
 
@@ -107,6 +106,11 @@ bits the function's place in its list. Outputs: Null, External Alarm,
 PL/DPL - CSQ Detect, CSQ Detect. Inputs: Null, External PTT, I/O Hook,
 Rx Audio Mute, Public Address. The bench radio is General I/O with every
 pin Null (pin 4 active high, pin 8 an output).
+
+Presets (pins 4, 6, 8, 9, 12, 14): General I/O c0 00 80 00 00 00; Remote
+c0 00 80 00 00 22 (pin 14 I/O Hook, debounce); Phone Patch c0 00 82 00 00
+83 (pin 8 PL/DPL - CSQ Detect, pin 14 CSQ Detect output); Public Address
+c0 00 00 00 00 24 (pin 8 input, pin 14 Public Address, debounce).
 
 ### Scan screen (F8)
 
