@@ -75,7 +75,8 @@ the check byte. Edits here must fix it, as RSS does.
 | 0x46 | 0x20 handset enable; other bits kept | Confirmed |
 | 0x49 | 0x10 scan button programs the scan list; 0x20 is set in MM-RADIO, meaning not known | Confirmed for 0x10 |
 | 0x5A | Option board: 0x00 None, 0x01 Simple SelCall, 0x02 Simple Decoder Code, 0x13 Full Serial Interface; 0x40 MOOIS 2.0 (RSS then forces Full Serial: 0x53) | Confirmed |
-| 0x5C–0x5D, 0x69–0x6A | With a Talkaround button: end of the used area (0x01AD → 0x01D5) and the talkaround table's address (0x2F2D) | One sample |
+| 0x5C–0x5D | End of the used part of the codeplug (0x01AD on the bench radio), moved past the talkaround table | Confirmed |
+| 0x69–0x6A | Radio address of the talkaround table, 0 when there is none | Confirmed |
 
 Option button codes: 0x00 Null/Opt Board Button, 0x04 Volume Set,
 0x08 LCD BackLight, 0x09 Talkaround, 0x0A Local/Distance, 0x0C Phone
@@ -86,14 +87,19 @@ a button is Hi/Low Power, and Talkaround CSQ only when one is Talkaround.
 How these were found (2026-12-19): RSS 3.2 in the scratch VM, one field
 changed from the bench radio's read per archive, 25 archives saved and
 diffed. `MRSS_RSS_ARCHIVES=DIR go test ./codeplug` replays them: mrss,
-given the settings RSS shows, writes the same 0x13–0x6B in all 24 that
-do not use Talkaround. Pick from the open list (Alt+Down, arrows, Enter):
+given the settings RSS shows, writes the same codeplug from 0x13 to the
+end in all 26, Talkaround included. Pick from the open list (Alt+Down, arrows, Enter):
 RSS does not store a value changed in a closed combo from the keyboard.
 
-Talkaround is not done. Giving a button Talkaround makes RSS add a
-40-byte table after the aliases (at 0x1AD: for each mode, the TX
-synthesizer word for its RX frequency, then one byte), point 0x5C and
-0x69 at it, check Talkaround CSQ, and set low bits of byte 13 in most
-mode records. That rule (bit 0 on modes 6–13, bit 1 too on 12–13; none
-on modes 1–5, which are below 150 MHz) is not understood from one
-sample, so mrss refuses to add or remove Talkaround and leaves it to RSS.
+Talkaround. Giving a button Talkaround makes RSS add a table where the
+used part of the codeplug ends (0x5C–0x5D; 0x1AD on the bench radio): for
+each mode, the TX synthesizer word for its RX frequency (talkaround
+transmits on the receive frequency), then one byte that makes the table
+sum to zero, 3 × modes + 1 bytes in all. 0x5C–0x5D move past the table,
+0x69–0x6A hold its radio address (0x2F2D = 0x2D80 + 0x1AD), Talkaround
+CSQ is checked, and bits 0–2 of byte 13 of every mode record get the VCO
+code for its RX frequency (0 below 150 MHz). Retuning a mode with
+Talkaround on rewrites its entry, the table check and those bits.
+Removing Talkaround undoes everything, leaving the codeplug as it was.
+All three were checked against archives RSS 3.2 saved (MA2, MA2R, MA2X):
+mrss produces the same bytes.

@@ -1,7 +1,6 @@
 package codeplug_test
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,8 +37,8 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(dir, "M*"))
 	n := 0
 	for _, f := range files {
-		if filepath.Base(f) == "MREAD" {
-			continue
+		if filepath.Base(f) == "MREAD" || filepath.Base(f) == "MA2R" {
+			continue // MA2R also retunes a mode: checked below
 		}
 		rss := load(t, f)
 		if rss.Serial() != base.Serial() {
@@ -55,19 +54,49 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 				t.Errorf("%s: %s", filepath.Base(f), v)
 			}
 		}
-		if strings.Contains(want.ButtonA+want.ButtonB+want.ButtonC, "Talkaround") {
-			continue // needs the talkaround table: RSS only for now
-		}
 		mine := base.Codeplug
 		mc, _ := codeplug.Parse(mine[:])
 		if err := mc.SetRadioWide(want); err != nil {
 			t.Errorf("%s: %v", filepath.Base(f), err)
 			continue
 		}
-		if !bytes.Equal(mine[0x13:0x6c], rss.Codeplug[0x13:0x6c]) {
-			t.Errorf("%s: radio-wide bytes\n mrss % x\n  RSS % x", filepath.Base(f), mine[0x13:0x6c], rss.Codeplug[0x13:0x6c])
-		}
+		same(t, filepath.Base(f), mine[:], rss.Codeplug[:])
 		n++
 	}
 	t.Logf("%d archives match RSS", n)
+
+	// With Talkaround on (MA2), RSS retuned mode 6 (MA2R)
+	// and, separately, set button A back to Hi/Low Power (MA2X).
+	ta := load(t, filepath.Join(dir, "MA2"))
+	if r := filepath.Join(dir, "MA2R"); exists(r) {
+		got := ta.Codeplug
+		c, _ := codeplug.Parse(got[:])
+		if err := c.SetFreq(5, 151_880_000, 151_820_000); err != nil {
+			t.Fatal(err)
+		}
+		same(t, "MA2R", got[:], load(t, r).Codeplug[:])
+	}
+	if r := filepath.Join(dir, "MA2X"); exists(r) {
+		got := ta.Codeplug
+		c, _ := codeplug.Parse(got[:])
+		w := c.RadioWide()
+		w.ButtonA, w.TalkaroundCSQ = "Hi/Low Power", false
+		if err := c.SetRadioWide(w); err != nil {
+			t.Fatal(err)
+		}
+		same(t, "MA2X", got[:], load(t, r).Codeplug[:])
+	}
+}
+
+func exists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// same compares two codeplugs from 0x13 on: 0x10 and 0x12 are the
+// archive's scrambling key and header sum, set when it is saved.
+func same(t *testing.T, name string, got, want []byte) {
+	t.Helper()
+	for i := 0x13; i < len(want); i++ {
+		if got[i] != want[i] {
+			t.Errorf("%s: codeplug %#03x is %02x, RSS saved %02x", name, i, got[i], want[i])
+		}
+	}
 }

@@ -153,7 +153,7 @@
           <div class="row"><label class="k rwk" for="wB">Option button B</label><select id="wB" data-k="buttonB" class="btn"></select></div>
           <div class="row"><label class="k rwk" for="wC">Option button C</label><select id="wC" data-k="buttonC" class="btn"></select></div>
           <div class="row"><label class="k rwk" for="wScan">Scan button</label><select id="wScan" data-k="scanButton"></select></div>
-          <div class="note">Only Null/Opt Board Button may be on two buttons. Talkaround needs RSS for now: it builds a table mrss does not yet.</div>
+          <div class="note">Only Null/Opt Board Button may be on two buttons. Talkaround adds a table of every mode's receive frequency, kept up to date when modes are retuned, as RSS does.</div>
         </fieldset>
         <fieldset>
           <legend>Operation</legend>
@@ -396,17 +396,13 @@ function fillWide() {
 // The rules RSS applies on its F2 screen.
 function wideRules() {
   const w = st.wide, btns = ["wA", "wB", "wC"].map(id => $(id).value);
-  ["wA", "wB", "wC"].forEach((id, i) => {
-    const was = [w.buttonA, w.buttonB, w.buttonC][i];
-    for (const o of $(id).options) o.disabled = o.value === "Talkaround" && was !== "Talkaround";
-    $(id).disabled = was === "Talkaround";
-    $(id).title = was === "Talkaround" ? "Talkaround: change this in RSS for now" : "";
-  });
   const hilo = btns.includes("Hi/Low Power");
   for (const r of document.getElementsByName("startHigh")) r.disabled = !hilo;
   if (!hilo) radio("startHigh", 0);
   $("startNote").hidden = hilo;
   const ta = btns.includes("Talkaround");
+  const had = [w.buttonA, w.buttonB, w.buttonC].includes("Talkaround");
+  if (ta && !had && $("wCSQ").disabled) $("wCSQ").checked = true; // RSS checks it when Talkaround is added
   $("wCSQ").disabled = !ta; if (!ta) $("wCSQ").checked = false;
   const two = $("wProto").value === "1";
   if (two) $("wBoard").value = "Full Serial Interface";

@@ -354,6 +354,11 @@ func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
 			return fmt.Errorf("TX: %w", err)
 		}
 	}
+	if c.talkaroundAt() != 0 {
+		if _, err := EncodeSynth(rx, false); err != nil {
+			return fmt.Errorf("talkaround on %.5f MHz: %w", float64(rx)/1e6, err)
+		}
+	}
 	start, _ := b.data()
 	r := c.img[start+15*i : start+15*i+15]
 	copy(r[rxWord:], rw)
@@ -362,6 +367,12 @@ func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
 		r[vcoByte] = r[vcoByte]&^7 | vcoCode(tx)
 	}
 	r[spurByte] = r[spurByte]&^0x40 | spurFlag(rx)
+	if at := c.talkaroundAt(); at != 0 {
+		if err := c.talkEntry(at, i, rx); err != nil {
+			return err
+		}
+		c.fixTalkaround(at)
+	}
 	c.fix(b)
 	return nil
 }

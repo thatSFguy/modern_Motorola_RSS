@@ -375,14 +375,25 @@ func radioWide(args []string) error {
 	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
 		old := c.RadioWide()
 		w := old
+		csqGiven := false
 		for _, kv := range args[2:] {
 			k, v, ok := strings.Cut(kv, "=")
 			if !ok {
 				return fmt.Errorf("%q: give KEY=VALUE", kv)
 			}
+			csqGiven = csqGiven || strings.EqualFold(k, "csq")
 			if err := setWide(&w, strings.ToLower(k), v); err != nil {
 				return err
 			}
+		}
+		ta := func(w codeplug.RadioWide) bool {
+			return w.ButtonA == "Talkaround" || w.ButtonB == "Talkaround" || w.ButtonC == "Talkaround"
+		}
+		if ta(w) && !ta(old) && !csqGiven {
+			w.TalkaroundCSQ = true // as RSS does when Talkaround is added
+		}
+		if !ta(w) {
+			w.TalkaroundCSQ = false
 		}
 		if err := c.SetRadioWide(w); err != nil {
 			return err

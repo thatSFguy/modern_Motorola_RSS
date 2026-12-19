@@ -123,11 +123,6 @@ func (c *Codeplug) SetRadioWide(w RadioWide) error {
 		if _, ok := buttonCode[b]; !ok {
 			return fmt.Errorf("option button %c: %q is not a choice", 'A'+i, b)
 		}
-		// RSS builds a talkaround table and changes the modes when a
-		// button gets Talkaround; mrss does not do that yet.
-		if b == "Talkaround" || was[i] == "Talkaround" {
-			return fmt.Errorf("option button %c: adding or removing Talkaround needs RSS for now", 'A'+i)
-		}
 	}
 	for i := range btn {
 		for j := i + 1; j < len(btn); j++ {
@@ -159,6 +154,14 @@ func (c *Codeplug) SetRadioWide(w RadioWide) error {
 		return fmt.Errorf("option board type: %q is not a choice", w.BoardType)
 	}
 
+	hadTA, wantTA := slices.Contains(was, "Talkaround"), slices.Contains(btn, "Talkaround")
+	if wantTA && !hadTA {
+		if err := c.addTalkaround(); err != nil { // checks room before changing anything
+			return err
+		}
+	} else if hadTA && !wantTA {
+		c.removeTalkaround()
+	}
 	img := c.img
 	for i, b := range btn {
 		if b != was[i] {

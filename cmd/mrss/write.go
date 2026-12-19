@@ -166,7 +166,8 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 	var out []string
 	hc, herr := codeplug.Parse(append([]byte(nil), have[:]...))
 	wc, werr := codeplug.Parse(append([]byte(nil), want[:]...))
-	known := map[int]bool{0x3e: true, 0x3f: true, 0x40: true, 0x41: true, 0x42: true, 0x43: true, 0x6b: true}
+	known := map[int]bool{0x3e: true, 0x3f: true, 0x40: true, 0x41: true, 0x42: true, 0x43: true, 0x6b: true,
+		0x5c: true, 0x5d: true, 0x69: true, 0x6a: true} // talkaround: used end, table address
 	if herr == nil && werr == nil {
 		out = append(out, codeplug.Changes(hc.RadioWide(), wc.RadioWide())...)
 		if have[0x46]&^0x20 == want[0x46]&^0x20 {
@@ -181,7 +182,11 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 		hm, wm := hc.Modes(), wc.Modes()
 		if len(hm) == len(wm) {
 			for i := range wm {
-				if hm[i].Raw == wm[i].Raw && hm[i].Alias == wm[i].Alias {
+				// Bits 0-2 of byte 13 follow Talkaround and RX; not news.
+				hr, wr := hm[i].Raw, wm[i].Raw
+				hr[13] &^= 7
+				wr[13] &^= 7
+				if hr == wr && hm[i].Alias == wm[i].Alias {
 					continue
 				}
 				var d []string
@@ -198,6 +203,11 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 					d = append(d, "other bytes of its record")
 				}
 				out = append(out, fmt.Sprintf("mode %d %s: %s", i+1, wm[i].Alias, strings.Join(d, "; ")))
+			}
+			for _, at := range []int{talkTable(have), talkTable(want)} {
+				for o := at; at != 0 && o <= at+3*len(wm); o++ {
+					known[o] = true
+				}
 			}
 			for _, b := range hc.Blocks {
 				if b.Type == codeplug.TypeModes || b.Type == codeplug.TypeAliases {
@@ -218,4 +228,12 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 		out = append(out, "bytes mrss cannot name yet: "+strings.Join(other, " "))
 	}
 	return out
+}
+
+// talkTable is where the talkaround table sits in cp, or 0.
+func talkTable(cp *[radio.CodeplugSize]byte) int {
+	if a := int(cp[0x69])<<8 | int(cp[0x6a]); a >= radio.CodeplugAddr && a < radio.CodeplugAddr+radio.CodeplugSize {
+		return a - radio.CodeplugAddr
+	}
+	return 0
 }
