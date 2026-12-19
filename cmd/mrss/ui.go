@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
-	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
-	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
+	"github.com/thatSFguy/modern_Motorola_RSS/archive"
+	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modern_Motorola_RSS/radio"
 )
 
 //go:embed ui.html

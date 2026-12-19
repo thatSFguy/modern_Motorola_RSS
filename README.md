@@ -1,4 +1,4 @@
-# Modernize Motorola RSS
+# Modern Motorola RSS
 
 A modern, cross-platform replacement for Motorola's **Radius 1225 Series
 Radio Service Software** (RSS 3.2, 2000). That is the 16-bit Windows program

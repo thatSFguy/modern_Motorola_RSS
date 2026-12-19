@@ -7,9 +7,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
-	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
-	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
+	"github.com/thatSFguy/modern_Motorola_RSS/archive"
+	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modern_Motorola_RSS/radio"
 )
 
 // knownModels maps codeplug bytes 0x0A–0x0C to the model RSS writes in

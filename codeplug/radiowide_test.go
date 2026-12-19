@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thatSFguy/modernize_Motorola_RSS/archive"
-	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modern_Motorola_RSS/archive"
+	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
 )
 
 func load(t *testing.T, path string) *archive.Archive {
