@@ -1,0 +1,175 @@
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/thatSFguy/modernize_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modernize_Motorola_RSS/radio"
+)
+
+// writeRadio programs a radio from an archive, the safe way round:
+// read and save the radio first, refuse another radio's archive, show
+// what will change and ask, write as RSS does, then read back and compare.
+func writeRadio(args []string) error {
+	fs := flag.NewFlagSet("write", flag.ContinueOnError)
+	yes := fs.Bool("y", false, "do not ask before writing")
+	backupDir := fs.String("backup", "", "where to save the read taken before writing (default: beside ARCHIVE)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 2 {
+		return fmt.Errorf("write needs PORT and ARCHIVE, e.g. mrss write /dev/ttyUSB0 MNEW")
+	}
+	port, src := fs.Arg(0), fs.Arg(1)
+	want, err := load(src)
+	if err != nil {
+		return err
+	}
+	if err := vhf(want); err != nil {
+		return err
+	}
+	if _, err := codeplug.Parse(want.Codeplug[:]); err != nil {
+		return fmt.Errorf("%s: %w: not writing it", src, err)
+	}
+	dir := *backupDir
+	if dir == "" {
+		dir = filepath.Dir(src)
+	}
+
+	p, err := radio.OpenPort(port)
+	if err != nil {
+		return err
+	}
+	defer p.Close()
+
+	// 1. Read the radio and keep that read.
+	fmt.Fprintln(os.Stderr, "reading the radio first, for a backup")
+	before, err := radio.ReadCodeplug(p, progress("reading"))
+	if err != nil {
+		return err
+	}
+	ba, err := newArchive(&before.Codeplug, want.Info().Model)
+	if err != nil {
+		return err
+	}
+	backup := filepath.Join(dir, "MB"+time.Now().Format("150405"))
+	f, err := os.OpenFile(backup, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("saving the backup: %w", err)
+	}
+	_, err = f.Write(ba.Encode(newKey()))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("saving the backup: %w", err)
+	}
+	fmt.Printf("backup of the radio as it was: %s\n", backup)
+
+	// 2. Same radio, as RSS's "Verifying radio" checks.
+	if err := radio.SameRadio(&before.Codeplug, &want.Codeplug); err != nil {
+		return err
+	}
+
+	// 3. What changes.
+	changes := describe(&before.Codeplug, &want.Codeplug)
+	if len(changes) == 0 {
+		fmt.Println("the radio already matches the archive: nothing to write")
+		return nil
+	}
+	fmt.Printf("writing %s to radio %s will change:\n", src, want.Serial())
+	for _, c := range changes {
+		fmt.Println("  " + c)
+	}
+	if !*yes {
+		fmt.Print("type yes to write: ")
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		if strings.TrimSpace(line) != "yes" {
+			return fmt.Errorf("not written")
+		}
+	}
+
+	// 4. Write, then 5. read back.
+	if err := radio.WriteCodeplug(p, &want.Codeplug, progress("writing")); err != nil {
+		return fmt.Errorf("%w\nthe radio may be part-written: write it again, or restore %s (mrss write, or RSS)", err, backup)
+	}
+	after, err := radio.ReadCodeplug(p, progress("checking"))
+	if err != nil {
+		return fmt.Errorf("written, but the read-back failed: %w; read the radio again to check", err)
+	}
+	for i := radio.WriteFrom; i < radio.CodeplugSize; i++ {
+		if after.Codeplug[i] != want.Codeplug[i] {
+			return fmt.Errorf("read-back differs at codeplug %#03x (%#02x, want %#02x): write again, or restore %s", i, after.Codeplug[i], want.Codeplug[i], backup)
+		}
+	}
+	fmt.Println("written and read back: the radio matches the archive")
+	return nil
+}
+
+func progress(what string) func(int, int) {
+	return func(done, total int) {
+		fmt.Fprintf(os.Stderr, "\r%s %3d/%d bytes", what, done, total)
+		if done == total {
+			fmt.Fprintln(os.Stderr)
+		}
+	}
+}
+
+// describe lists what writing want over have would change, in words
+// where mrss knows the bytes and as offsets where it does not.
+func describe(have, want *[radio.CodeplugSize]byte) []string {
+	var out []string
+	hc, herr := codeplug.Parse(append([]byte(nil), have[:]...))
+	wc, werr := codeplug.Parse(append([]byte(nil), want[:]...))
+	known := map[int]bool{0x43: true, 0x6b: true}
+	if herr == nil && werr == nil {
+		if hc.TOT() != wc.TOT() {
+			out = append(out, fmt.Sprintf("time-out timer %d s -> %d s", hc.TOT(), wc.TOT()))
+		}
+		hm, wm := hc.Modes(), wc.Modes()
+		if len(hm) == len(wm) {
+			for i := range wm {
+				if hm[i].Raw == wm[i].Raw && hm[i].Alias == wm[i].Alias {
+					continue
+				}
+				var d []string
+				if hm[i].Alias != wm[i].Alias {
+					d = append(d, fmt.Sprintf("alias %s -> %s", hm[i].Alias, wm[i].Alias))
+				}
+				if hm[i].RX != wm[i].RX || hm[i].TX != wm[i].TX {
+					d = append(d, fmt.Sprintf("RX/TX %s/%s -> %s/%s", mhz(hm[i].RX), mhz(hm[i].TX), mhz(wm[i].RX), mhz(wm[i].TX)))
+				}
+				if hm[i].Narrow != wm[i].Narrow {
+					d = append(d, map[bool]string{true: "-> 12.5 kHz", false: "-> 25 kHz"}[wm[i].Narrow])
+				}
+				if len(d) == 0 {
+					d = append(d, "other bytes of its record")
+				}
+				out = append(out, fmt.Sprintf("mode %d %s: %s", i+1, wm[i].Alias, strings.Join(d, "; ")))
+			}
+			for _, b := range hc.Blocks {
+				if b.Type == codeplug.TypeModes || b.Type == codeplug.TypeAliases {
+					for o := b.At; o < b.At+3+b.Count*b.Size; o++ {
+						known[o] = true
+					}
+				}
+			}
+		}
+	}
+	var other []string
+	for i := radio.WriteFrom; i < radio.CodeplugSize; i++ {
+		if have[i] != want[i] && !known[i] {
+			other = append(other, fmt.Sprintf("%#03x", i))
+		}
+	}
+	if len(other) > 0 {
+		out = append(out, "bytes mrss cannot name yet: "+strings.Join(other, " "))
+	}
+	return out
+}

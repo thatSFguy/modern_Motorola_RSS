@@ -20,6 +20,8 @@ const usage = `usage:
                                  (MODE is a number from show, or an alias)
   mrss set ARCHIVE OUT MODE RX [TX]   retune a mode (MHz; TX defaults to RX, 0 = receive only)
   mrss alias ARCHIVE OUT MODE NAME    rename the alias a mode shows
+  mrss write [-y] [-backup DIR] PORT ARCHIVE   program a radio: reads and saves it first,
+                                     refuses another radio's archive, reads back after
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (15-255 s)
   mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
   mrss ui [-addr 127.0.0.1:8225] [ARCHIVE]   edit in a browser, modelled on RSS's Mode screen
@@ -50,6 +52,8 @@ func main() {
 		err = setAlias(args)
 	case "tot":
 		err = setTOT(args)
+	case "write":
+		err = writeRadio(args)
 	case "read":
 		err = readRadio(args)
 	case "ui":

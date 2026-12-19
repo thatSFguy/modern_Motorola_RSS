@@ -3,8 +3,10 @@
 On 2026-12-19, RSS 3.2 read an M1225 (M43DGC90J2AA) and then programmed
 it (time-out timer 60 → 15 s) while its serial I/O was traced. `mrss read`
 reads the same radio and matches RSS's archive byte for byte; a read after
-RSS's write showed only 0x43 and its check byte 0x6B changed. mrss does
-not write yet. Everything below is from those captures.
+RSS's write showed only 0x43 and its check byte 0x6B changed. `mrss write`
+does the same write (timer 15 → 60 → 15 s, then identical to RSS's
+result), paced a byte at a time like RSS, in about 20 s with its backup
+read and read-back. Everything below is from those captures.
 
 ## Link
 

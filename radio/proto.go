@@ -86,6 +86,9 @@ type Conn struct {
 	speed int
 	// Log, if set, gets every frame sent and received.
 	Log func(dir string, b []byte)
+	// Paced sends one byte at a time and waits for its echo, as RSS
+	// does. Writes use it.
+	Paced bool
 }
 
 var ErrNoAnswer = errors.New("no answer from the radio: check the cable, that the radio is on, and the port")
@@ -97,13 +100,30 @@ func (c *Conn) exchange(cmd, n byte, addr uint16, payload []byte, want int) ([]b
 	if c.Log != nil {
 		c.Log("TX", f)
 	}
-	if _, err := c.p.Write(f); err != nil {
-		return nil, err
-	}
 	// Echo, then the reply: lead byte plus 2 digits per byte.
 	need := len(f) + 1 + 2*want
 	buf := make([]byte, 0, need)
 	tmp := make([]byte, 256)
+	if c.Paced {
+		for i := range f {
+			if _, err := c.p.Write(f[i : i+1]); err != nil {
+				return nil, err
+			}
+			end := time.Now().Add(300 * time.Millisecond)
+			for len(buf) <= i && time.Now().Before(end) {
+				k, err := c.p.Read(tmp)
+				if err != nil {
+					return nil, err
+				}
+				buf = append(buf, tmp[:k]...)
+			}
+			if len(buf) <= i || buf[i] != f[i] {
+				return nil, fmt.Errorf("echo %q does not match what was sent", buf)
+			}
+		}
+	} else if _, err := c.p.Write(f); err != nil {
+		return nil, err
+	}
 	deadline := time.Now().Add(time.Duration(need)*10*time.Millisecond + 1500*time.Millisecond)
 	for len(buf) < need && time.Now().Before(deadline) {
 		k, err := c.p.Read(tmp)

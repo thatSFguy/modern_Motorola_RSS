@@ -42,6 +42,7 @@ type fakeRadio struct {
 	in, out  bytes.Buffer
 	reads    int
 	commands []byte
+	written  []uint16
 }
 
 func newFake() *fakeRadio {
@@ -73,7 +74,7 @@ func (f *fakeRadio) Write(b []byte) (int, error) {
 	nb := func(i int) byte { return (d[2*i]-'0')<<4 | (d[2*i+1] - '0') }
 	cmd, n := nb(1), nb(2)
 	total := 6
-	if cmd == cmdSpeed {
+	if cmd == cmdSpeed || cmd == cmdWrite {
 		total += int(n)
 	}
 	if len(d) < 2*total {
@@ -104,6 +105,12 @@ func (f *fakeRadio) Write(b []byte) (int, error) {
 		}
 		f.reads++
 		send(readData, n, addr, p)
+	case cmdWrite:
+		for i, v := range r[6 : 5+int(n)] {
+			f.mem[addr+uint16(i)] = v
+			f.written = append(f.written, addr+uint16(i))
+		}
+		send(ack, 0, 0, nil)
 	case cmdBye:
 		send(ack, 0, 0, nil)
 		f.out.WriteByte(0)
@@ -145,5 +152,63 @@ func TestNoRadio(t *testing.T) {
 	f.session = 4800 // never answers
 	if _, err := ReadCodeplug(f, nil); err == nil {
 		t.Fatal("read succeeded with no radio")
+	}
+}
+
+func TestWriteCodeplug(t *testing.T) {
+	f := newFake()
+	img, err := ReadCodeplug(f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cp := img.Codeplug
+	cp[0x43] = 15
+	cp[0x200] = 0x55
+	cp[0x10], cp[0x12] = 0x99, 0x98 // an archive's own key and sum
+	if err := WriteCodeplug(f, &cp, nil); err != nil {
+		t.Fatal(err)
+	}
+	if f.mem[CodeplugAddr+0x43] != 15 || f.mem[CodeplugAddr+0x200] != 0x55 {
+		t.Error("write did not land")
+	}
+	for _, a := range f.written {
+		if a < CodeplugAddr+WriteFrom || a >= CodeplugAddr+CodeplugSize {
+			t.Fatalf("wrote %#04x, outside codeplug 0x3A–0x27F", a)
+		}
+	}
+	if len(f.written) != CodeplugSize-WriteFrom {
+		t.Errorf("wrote %d bytes, want %d", len(f.written), CodeplugSize-WriteFrom)
+	}
+	if f.session != slow {
+		t.Error("left at 9600")
+	}
+	back, err := ReadCodeplug(f, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SameRadio(&back.Codeplug, &cp); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestWriteRefusesOtherRadio(t *testing.T) {
+	f := newFake()
+	img, _ := ReadCodeplug(f, nil)
+	cp := img.Codeplug
+	cp[3] ^= 1 // another serial number
+	if err := SameRadio(&img.Codeplug, &cp); err == nil {
+		t.Error("SameRadio accepted another serial")
+	}
+	f.written = nil
+	if err := WriteCodeplug(f, &cp, nil); err == nil {
+		t.Fatal("wrote another radio's codeplug")
+	}
+	if len(f.written) != 0 {
+		t.Errorf("%d bytes written before refusing", len(f.written))
+	}
+	cp = img.Codeplug
+	cp[0x20] ^= 1 // alignment area differs
+	if err := SameRadio(&img.Codeplug, &cp); err == nil {
+		t.Error("SameRadio accepted a different 0x20")
 	}
 }

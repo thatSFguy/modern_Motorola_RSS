@@ -55,33 +55,13 @@ func readRadio(args []string) error {
 	if err != nil {
 		return err
 	}
-	var a archive.Archive
-	a.Codeplug = img.Codeplug
-	m := *model
-	if m == "" {
-		var key [3]byte
-		copy(key[:], img.Codeplug[0x0a:0x0d])
-		m = knownModels[key]
-	}
-	if m == "" {
+	a, err := newArchive(&img.Codeplug, *model)
+	if err != nil {
 		os.WriteFile(out+".bin", img.Codeplug[:], 0o644)
-		return fmt.Errorf("read OK, but model bytes % x are new to mrss: raw image saved as %s.bin; run again with -model (the model on the radio's label)", img.Codeplug[0x0a:0x0d], out)
+		return fmt.Errorf("read OK, but %v; raw image saved as %s.bin", err, out)
 	}
-	if len(m) != 12 {
-		return fmt.Errorf("model %q: RSS models are 12 characters", m)
-	}
-	var t bytes.Buffer
-	t.WriteString("JKAS01")
-	t.WriteString(m)
-	t.WriteString(time.Now().Format("Jan 02 2006"))
-	t.WriteByte(0)
-	copy(a.Trailer[:], t.Bytes())
-	// The radio holds RSS's key and header check bytes too; keep the
-	// image as read and let Encode set both for this file.
+	m := a.Info().Model
 	b := a.Encode(newKey())
-	if _, err := archive.Decode(b); err != nil {
-		return err
-	}
 	if err := os.WriteFile(out, b, 0o644); err != nil {
 		return err
 	}
@@ -90,4 +70,28 @@ func readRadio(args []string) error {
 		fmt.Printf("note: mrss cannot list this codeplug's modes: %v\n", err)
 	}
 	return nil
+}
+
+// newArchive wraps a codeplug read from a radio as an RSS archive, today's
+// date, no comment. model may be empty if mrss knows the model bytes.
+func newArchive(cp *[radio.CodeplugSize]byte, model string) (*archive.Archive, error) {
+	if model == "" {
+		var key [3]byte
+		copy(key[:], cp[0x0a:0x0d])
+		model = knownModels[key]
+	}
+	if model == "" {
+		return nil, fmt.Errorf("model bytes % x are new to mrss: give -model (the model on the radio's label)", cp[0x0a:0x0d])
+	}
+	if len(model) != 12 {
+		return nil, fmt.Errorf("model %q: RSS models are 12 characters", model)
+	}
+	a := &archive.Archive{Codeplug: *cp}
+	var t bytes.Buffer
+	t.WriteString("JKAS01")
+	t.WriteString(model)
+	t.WriteString(time.Now().Format("Jan 02 2006"))
+	t.WriteByte(0)
+	copy(a.Trailer[:], t.Bytes())
+	return a, nil
 }

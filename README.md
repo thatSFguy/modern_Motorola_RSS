@@ -23,7 +23,7 @@ RSS's own archive files, so the two stay interchangeable.
 | Time-out timer (`mrss tot`), the radio-wide check byte | **Done**: matches what RSS 3.2 writes byte for byte |
 | Power, buttons, the 0x5A block | Not decoded |
 | Read a radio (`mrss read PORT OUT`) | **Done** (Linux; Windows builds but is untested). Saves an archive RSS opens, byte-identical to RSS's read; see docs/PROTOCOL.md |
-| Write a radio | Protocol captured from RSS (docs/PROTOCOL.md); not in mrss yet. Program from RSS for now |
+| Write a radio (`mrss write PORT ARCHIVE`) | **Done** (Linux; Windows untested). Reads and saves the radio first, refuses another radio's archive, shows the changes and asks, writes 0x3A–0x27F as RSS does, reads back and compares. Tested 2026-12-19: time-out timer 15 → 60 → 15 s, radio identical to RSS's own write after |
 
 ## Try it
 
@@ -38,9 +38,9 @@ RSS's own archive files, so the two stay interchangeable.
 Name the files you save M plus up to 7 letters or digits, because RSS's
 Read Archive dialog lists only those.
 
-Until mrss can write, the loop is: read the radio (`mrss read`, or RSS)
-and keep that archive; edit a copy with mrss; open the result in RSS,
-check it, and program the radio from RSS.
+The loop: `mrss read PORT MNOW`; edit a copy (`mrss tot`, `mrss narrow`,
+`mrss ui`...); `mrss write PORT MNEW`. RSS can still open every file
+mrss saves, so you can check anything there first.
 
 ## Where the knowledge comes from
 
