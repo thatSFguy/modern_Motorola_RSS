@@ -43,7 +43,10 @@ func TestRadioWideMatchesRSS(t *testing.T) {
 			"MT1", "MT2", "MT3", "MT4", "MT5", "MT6", "MT7",
 			"MC1", "MC2", "MC3", "MC4", "MC5", "MC6", "MC7", "MC8", "MC9", "MCA",
 			"MS0", "MSA", "MSB", "MSC", "MSE", "MH1", "MH2", "MP1", "MP3", "ML2", "ML9", "MLD", "MLA",
-			"MDP", "MPT", "MPC", "MNP", "MPR", "MDQ":
+			"MDP", "MPT", "MPC", "MNP", "MPR", "MDQ",
+			"ME1", "ME2", "ME3", "ME4", "ME5", "ME6", "ME7", "MY8", "MY9",
+			"MX01", "MX02", "MX03", "MX04", "MX05", "MX06", "MX07", "MX08", "MX09", "MX10", "MX11",
+			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21":
 			continue // these change modes too: see TestModesMatchRSS
 		}
 		rss := load(t, f)
@@ -219,6 +222,59 @@ func TestModesMatchRSS(t *testing.T) {
 		{"MDP", "MPC", both(scan(func(s *codeplug.Scan) { s.PriorityMode = 2 }), scan(func(s *codeplug.Scan) { s.PriorityMode = 3 }))},
 		{"MDP", "MNP", scan(func(s *codeplug.Scan) { s.Priority = "Non-priority" })},
 		{"ML2", "MDQ", scan(func(s *codeplug.Scan) { s.Priority = "Dual Priority" })},
+	}...)
+	// External Accessories, from MREAD (General I/O, all pins Null). RSS
+	// rewrites the power-up delay (2.5 s: 0x97 -> 0x98) whenever focus
+	// passes through it; retype covers the saves where that happened.
+	acc := func(f func(*codeplug.Accessories)) func(*codeplug.Codeplug) error {
+		return func(c *codeplug.Codeplug) error {
+			a := c.Accessories()
+			f(&a)
+			return c.SetAccessories(a)
+		}
+	}
+	retype := both(acc(func(a *codeplug.Accessories) { a.PowerUpDelay = 0 + 2.6 }),
+		acc(func(a *codeplug.Accessories) { a.PowerUpDelay = 2.5 }))
+	pin := func(i int, f func(*codeplug.Pin)) func(*codeplug.Codeplug) error {
+		return both(retype, acc(func(a *codeplug.Accessories) { f(&a.Pins[i]) }))
+	}
+	fn := func(i int, name string) func(*codeplug.Codeplug) error {
+		return pin(i, func(p *codeplug.Pin) { p.Function = name })
+	}
+	cases = append(cases, []struct {
+		base, want string
+		do         func(*codeplug.Codeplug) error
+	}{
+		{"MREAD", "ME1", acc(func(a *codeplug.Accessories) { a.Type = "Remote" })},
+		{"MREAD", "ME2", acc(func(a *codeplug.Accessories) { a.PowerUpDelay = 3 })},
+		{"MREAD", "ME3", both(retype, acc(func(a *codeplug.Accessories) { a.RXUnmuted = true }))},
+		{"MREAD", "ME4", both(retype, acc(func(a *codeplug.Accessories) { a.ExtMic = false }))},
+		{"MREAD", "ME5", both(retype, acc(func(a *codeplug.Accessories) { a.TXPost = true }))},
+		{"MREAD", "ME6", fn(0, "External Alarm")},
+		{"MREAD", "ME7", retype},
+		{"MREAD", "MX01", fn(0, "PL/DPL - CSQ Detect")},
+		{"MREAD", "MX02", fn(0, "CSQ Detect")},
+		{"MREAD", "MX03", pin(0, func(p *codeplug.Pin) { p.ActiveHigh = false })},
+		{"MREAD", "MX04", fn(1, "External PTT")},
+		{"MREAD", "MX05", fn(1, "Public Address")},
+		{"MREAD", "MX06", pin(1, func(p *codeplug.Pin) { p.Debounce = true })},
+		{"MREAD", "MX07", pin(1, func(p *codeplug.Pin) { p.ActiveHigh = true })},
+		{"MREAD", "MX08", fn(2, "External Alarm")},
+		{"MREAD", "MX09", pin(2, func(p *codeplug.Pin) { p.Output = false })},
+		{"MREAD", "MX10", pin(2, func(p *codeplug.Pin) { p.ActiveHigh = true })},
+		{"MREAD", "MX11", fn(3, "External PTT")},
+		{"MREAD", "MX12", pin(3, func(p *codeplug.Pin) { p.Debounce = true })},
+		{"MREAD", "MX13", pin(3, func(p *codeplug.Pin) { p.ActiveHigh = true })},
+		{"MREAD", "MX14", fn(4, "External PTT")},
+		{"MREAD", "MX15", pin(4, func(p *codeplug.Pin) { p.Output = true })},
+		{"MREAD", "MX16", pin(4, func(p *codeplug.Pin) { p.Debounce = true })},
+		{"MREAD", "MX17", pin(4, func(p *codeplug.Pin) { p.ActiveHigh = true })},
+		{"MREAD", "MX18", fn(5, "I/O Hook")},
+		{"MREAD", "MX19", pin(5, func(p *codeplug.Pin) { p.Output = true })},
+		{"MREAD", "MX20", pin(5, func(p *codeplug.Pin) { p.Debounce = true })},
+		{"MREAD", "MX21", pin(5, func(p *codeplug.Pin) { p.ActiveHigh = true })},
+		{"MREAD", "MY8", acc(func(a *codeplug.Accessories) { a.Type = "Phone Patch" })},
+		{"MREAD", "MY9", acc(func(a *codeplug.Accessories) { a.Type = "Public Address" })},
 	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {

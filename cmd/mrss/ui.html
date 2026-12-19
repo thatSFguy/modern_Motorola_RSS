@@ -37,6 +37,9 @@
     padding: 8px 18px; margin-bottom: -1px; font-size: 14px; color: var(--muted); cursor: pointer; }
   .tabs [role=tab][aria-selected=true] { background: var(--panel); border-color: var(--line); color: inherit; font-weight: 600; }
   .tabs [role=tab]:hover { color: inherit; }
+  table.pins { border-collapse: collapse; }
+  table.pins th { text-align: left; font-weight: 600; padding: 2px 10px 4px 0; font-size: 13px; }
+  table.pins td { padding: 3px 10px 3px 0; }
   .scanlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(8, auto); grid-auto-flow: column; gap: 4px 24px; margin-bottom: 8px; }
   .scanlist label { display: flex; gap: 8px; align-items: center; }
   .scanlist .n { width: 2em; text-align: right; color: var(--muted, #666); }
@@ -123,6 +126,7 @@
   <div class="tabs" role="tablist" aria-label="Codeplug sections">
     <button type="button" role="tab" id="tabBtnChannels" aria-controls="tabChannels" aria-selected="true">Channels <span class="dot" id="dotChannels" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnAcc" aria-controls="tabAcc" aria-selected="false" tabindex="-1">Accessories <span class="dot" id="dotAcc" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnScan" aria-controls="tabScan" aria-selected="false" tabindex="-1">Scan <span class="dot" id="dotScan" hidden title="changed">•</span></button>
   </div>
   <section class="grid" id="tabChannels" role="tabpanel" aria-labelledby="tabBtnChannels">
@@ -247,6 +251,35 @@
         </fieldset>
         <div class="actions">
           <button type="button" id="rwReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section id="tabAcc" role="tabpanel" aria-labelledby="tabBtnAcc" hidden>
+    <div class="panel">
+      <form id="acForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px">External accessories <span class="note">(RSS F4: the rear accessory connector)</span></h2>
+        <fieldset>
+          <legend>Connector</legend>
+          <div class="row"><label class="k rwk" for="acType">Acc external</label><select id="acType"></select>
+            <span class="note" id="acCustom"></span></div>
+          <div class="row"><label class="k rwk" for="acDelay">Power-up delay</label>
+            <input type="number" id="acDelay" min="0.1" max="4.2" step="0.1" style="width:6em"> s</div>
+          <div class="row"><label class="k rwk" for="acRx">RX audio output</label>
+            <select id="acRx"><option value="0">Muted/De-emphasized</option><option value="1">Unmuted/Flat</option></select></div>
+          <div class="row"><label class="k rwk" for="acMic">External mic</label>
+            <select id="acMic"><option value="1">External Mic. Audio</option><option value="0">No External Mic.</option></select></div>
+          <div class="row"><label class="k rwk" for="acTx">TX flat audio input</label>
+            <select id="acTx"><option value="0">Pre limiter</option><option value="1">Post limiter</option></select></div>
+        </fieldset>
+        <fieldset>
+          <legend id="acPinsLabel">Programmable pins</legend>
+          <table class="pins"><thead><tr><th>Pin</th><th>Function</th><th>Direction</th><th>Debounce</th><th>Active level</th></tr></thead>
+            <tbody id="acPins"></tbody></table>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="acReset">Reset form</button>
           <button type="submit" class="primary">Apply</button>
         </div>
       </form>
@@ -382,6 +415,7 @@ function render() {
   fill();
   fillWide();
   fillScan();
+  fillAcc();
   renderChanges();
 }
 
@@ -447,10 +481,11 @@ function renderChanges() {
   const box = $("changes");
   $("dotWide").hidden = !(st.wideChanges || []).length;
   $("dotScan").hidden = !(st.scanChanges || []).length;
+  $("dotAcc").hidden = !(st.accChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of [...(st.wideChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -596,6 +631,55 @@ $("rwForm").onsubmit = async e => {
   } catch (err) { say(err.message, "err"); }
 };
 
+// ---- External accessories (RSS F4) ----
+// Which directions each pin allows, as RSS: 4 output; 6 and 9 input; 8, 12, 14 either.
+const PIN_DIRS = { 4: ["out"], 6: ["in"], 9: ["in"], 8: ["in", "out"], 12: ["in", "out"], 14: ["in", "out"] };
+function fillAcc() {
+  const a = st.acc;
+  options($("acType"), st.choices.accTypes, a.type);
+  $("acCustom").textContent = a.custom ? "Acc custom: yes (pins changed from the preset)" : "Acc custom: no";
+  $("acDelay").value = a.powerUpDelay;
+  $("acRx").value = a.rxUnmuted ? "1" : "0"; $("acMic").value = a.extMic ? "1" : "0"; $("acTx").value = a.txPost ? "1" : "0";
+  const tb = $("acPins"); tb.textContent = "";
+  for (const p of a.pins) {
+    const tr = document.createElement("tr"); tr.dataset.pin = p.pin;
+    tr.innerHTML = `<td>${String(p.pin).padStart(2, "0")}</td><td><select class="fn"></select></td><td><select class="dir"></select></td>` +
+      `<td><select class="deb"><option value="0">Off</option><option value="1">On</option></select></td>` +
+      `<td><select class="lvl"><option value="0">Low</option><option value="1">High</option></select></td>`;
+    const dir = tr.querySelector(".dir");
+    for (const d of PIN_DIRS[p.pin]) { const o = document.createElement("option"); o.value = d; o.textContent = d === "out" ? "Output" : "Input"; dir.appendChild(o); }
+    dir.value = p.output ? "out" : "in"; dir.disabled = PIN_DIRS[p.pin].length < 2;
+    tr.querySelector(".deb").value = p.debounce ? "1" : "0";
+    tr.querySelector(".lvl").value = p.activeHigh ? "1" : "0";
+    pinFns(tr, p.function);
+    dir.onchange = () => pinFns(tr, "Null");
+    tb.appendChild(tr);
+  }
+}
+function pinFns(tr, want) {
+  const out = tr.querySelector(".dir").value === "out";
+  options(tr.querySelector(".fn"), out ? st.choices.outFns : st.choices.inFns, want);
+  const deb = tr.querySelector(".deb"); deb.disabled = out; if (out) deb.value = "0";
+}
+$("acReset").onclick = () => fillAcc();
+$("acType").onchange = () => say("Applying a new type loads its preset pins, as RSS does.", "ok");
+$("acForm").onsubmit = async e => {
+  e.preventDefault();
+  const body = {
+    type: $("acType").value, powerUpDelay: Number($("acDelay").value),
+    rxUnmuted: $("acRx").value === "1", extMic: $("acMic").value === "1", txPost: $("acTx").value === "1",
+    pins: [...$("acPins").querySelectorAll("tr")].map(tr => ({
+      pin: Number(tr.dataset.pin), function: tr.querySelector(".fn").value, output: tr.querySelector(".dir").value === "out",
+      debounce: tr.querySelector(".deb").value === "1", activeHigh: tr.querySelector(".lvl").value === "1" })),
+  };
+  // A new type loads its preset: send the pins as they were, so the preset wins.
+  if (body.type !== st.acc.type) body.pins = st.acc.pins;
+  try {
+    await load(await post("/api/accessories", body));
+    say("External accessories updated. Save, or Write to radio.", "ok");
+  } catch (err) { say(err.message, "err"); }
+};
+
 // ---- Scan (RSS F8) ----
 function fillScan() {
   const sc = st.scan;
@@ -734,7 +818,7 @@ $("copyMode").onclick = () => {
 };
 
 // ---- Tabs: Channels and Radio wide ----
-const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnScan", "tabScan"]];
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnScan", "tabScan"]];
 function showTab(btnId, focus) {
   for (const [b, p] of TABS) {
     const on = b === btnId;
@@ -787,6 +871,14 @@ const INFO = [
   ["#ldLabel", ["Local lowers receiver sensitivity on this mode, to cut interference near strong transmitters; Distance is full sensitivity. RSS greys it out when an option button is Local/Distance."]],
   ["#rxSqLabel", ["What opens the speaker. CSQ (carrier squelch): any signal. TPL: only a signal carrying the right sub-audible tone (also called PL or CTCSS). DPL: only one with the right digital code (DCS).",
     "INV.DPL listens for the code inverted. The second list picks the tone (with Motorola's two-letter code) or the DPL code, from RSS's own lists."]],
+  ["label[for=acType]", ["What the accessory connector is set up for. Choosing a type loads RSS's pin preset for it; changing a pin afterwards makes the setup custom."]],
+  ["label[for=acDelay]", ["How long after power-up the radio ignores the input pins, so an accessory has time to start: 0.1–4.2 s."]],
+  ["label[for=acRx]", ["The receive audio on accessory pin 11. Muted/De-emphasized follows the squelch and sounds like the speaker.",
+    "Unmuted/Flat is continuous, unsquelched discriminator audio with no de-emphasis: the usual choice for a data modem or TNC."]],
+  ["label[for=acMic]", ["Whether the radio takes microphone audio from the accessory connector."]],
+  ["label[for=acTx]", ["Audio fed into accessory pin 5: Pre goes through the transmit limiter, Post bypasses it (often better for data)."]],
+  ["#acPinsLabel", ["Pins 4, 6, 8, 9, 12 and 14 can be given a job. Outputs: External Alarm, CSQ Detect (any carrier), PL/DPL - CSQ Detect (carrier with the right tone or code). Inputs: External PTT, I/O Hook, Rx Audio Mute, Public Address.",
+    "Debounce ignores brief glitches on an input. Active level is whether the function is on when the pin is high or low."]],
   ["#scTalkBackLabel", ["On: when you transmit during scan hang time, the radio transmits on the channel it stopped on. Off: it always transmits on the home channel (the mode you started scan from)."]],
   ["#scActiveLabel", ["A short tone when scan stops on an active channel."]],
   ["label[for=scHang]", ["How long scan waits on a channel after a transmission ends, or after you release PTT, before it scans on: time to answer. 0.1–4.191 s, kept in steps of 0.0165 s."]],
@@ -850,6 +942,7 @@ window.addEventListener("resize", closeTip);
 if (location.hash === "#wide") showTab("tabBtnWide");
 else if (location.hash === "#channels") showTab("tabBtnChannels");
 else if (location.hash === "#scan") showTab("tabBtnScan");
+else if (location.hash === "#accessories") showTab("tabBtnAcc");
 else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));
 listPorts();
 api("/api/job").then(j => { if (j.state === "running" || j.state === "confirm") poll(); }).catch(() => {});

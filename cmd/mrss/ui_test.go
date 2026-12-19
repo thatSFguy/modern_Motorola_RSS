@@ -277,6 +277,7 @@ func TestUIModeOps(t *testing.T) {
 	for i := end; i < 0x26b; i++ {
 		cp[i] = 0xff
 	}
+	copy(cp[0x52:], []byte{0x01, 0x97, 0x00, 0x00, 0x80, 0x00, 0x00, 0xc0}) // General I/O, pins Null
 	var s byte
 	for _, c := range cp[0x13:0x6b] {
 		s += c
@@ -292,6 +293,7 @@ func TestUIModeOps(t *testing.T) {
 	mux.HandleFunc("POST /api/mode", ses.editMode)
 	mux.HandleFunc("POST /api/modeop", ses.modeOp)
 	mux.HandleFunc("POST /api/scan", ses.setScan)
+	mux.HandleFunc("POST /api/accessories", ses.setAcc)
 	h := localOnly(mux)
 
 	code, v := do(t, h, "POST", "/api/modeop", `{"op":"add"}`)
@@ -347,5 +349,18 @@ func TestUIModeOps(t *testing.T) {
 	}
 	if code, _ := do(t, h, "POST", "/api/scan", `{"priority":"Non-priority","hangTime":9}`); code != 400 {
 		t.Error("hang time 9 s accepted")
+	}
+	// External accessories: unsquelched flat audio and a CSQ detect output.
+	pins := `[{"pin":4,"function":"CSQ Detect","output":true,"activeHigh":true},{"pin":6,"function":"Null"},` +
+		`{"pin":8,"function":"Null","output":true},{"pin":9,"function":"Null"},{"pin":12,"function":"Null"},{"pin":14,"function":"Null"}]`
+	code, v = do(t, h, "POST", "/api/accessories", `{"type":"General I/O","powerUpDelay":2.5,"rxUnmuted":true,"extMic":true,"pins":`+pins+`}`)
+	if code != 200 {
+		t.Fatalf("accessories: %d %v", code, v)
+	}
+	if ch := fmt.Sprint(v["accChanges"]); !strings.Contains(ch, "Unmuted/Flat") || !strings.Contains(ch, "CSQ Detect") {
+		t.Errorf("accessory changes: %s", ch)
+	}
+	if code, _ := do(t, h, "POST", "/api/accessories", `{"type":"General I/O","powerUpDelay":2.5,"pins":[]}`); code != 400 {
+		t.Error("accessories without pins accepted")
 	}
 }

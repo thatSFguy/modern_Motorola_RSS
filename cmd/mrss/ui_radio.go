@@ -406,3 +406,32 @@ func (s *session) setScan(w http.ResponseWriter, r *http.Request) {
 	s.a = &work
 	reply(w, s.state(), nil)
 }
+
+// setAcc takes the whole External Accessories screen.
+func (s *session) setAcc(w http.ResponseWriter, r *http.Request) {
+	var a codeplug.Accessories
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8192)).Decode(&a); err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.a == nil {
+		reply(w, nil, errors.New("no archive open"))
+		return
+	}
+	work := *s.a
+	c, err := codeplug.Parse(work.Codeplug[:])
+	if err == nil {
+		err = c.SetAccessories(a)
+	}
+	if err == nil {
+		_, err = codeplug.Parse(work.Codeplug[:])
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	s.a = &work
+	reply(w, s.state(), nil)
+}

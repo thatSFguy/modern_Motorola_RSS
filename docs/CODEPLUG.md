@@ -84,6 +84,30 @@ codes are a table in 1225RSS.DLL. Power and Local/Distance are greyed in
 RSS when an option button sets them; mrss refuses to change them then.
 Signalling and Phone systems need an option board and are not decoded.
 
+### External Accessories (F4)
+
+From RSS 3.2 saves on 2026-12-19, one setting changed in each (ME1–ME7,
+MX01–MX13 reproduced byte for byte; the rest of the batch was lost in a
+crash before it could be checked):
+
+| Offset | What |
+|---|---|
+| 0x46 | 0x08 External Mic. Audio, 0x02 RX audio Unmuted/Flat (continuous discriminator audio on pin 11), 0x01 TX flat audio Post limiter (pin 5). 0x20 is the handset |
+| 0x52 | Acc External 1 General I/O, 2 Remote, 3 Phone Patch, 4 Public Address; 0x80 once a pin differs from the preset (Acc Custom) |
+| 0x53 | Power-up delay, 16.5 ms units, 0.1–4.2 s. RSS rewrites it from the shown value (2.5 s: 0x97 → 0x98) whenever focus passes through the field |
+| 0x54 | Pin 6 (input) |
+| 0x55 | Pin 9 (input) |
+| 0x56 | Pin 8 (input or output) |
+| 0x57 | Pin 12 (input or output); by elimination, not yet confirmed |
+| 0x58 | Pin 14 (input or output); RSS's Remote preset sets 0x22 here (I/O Hook, debounce) |
+| 0x59 | Pin 4 (output) |
+
+A pin byte: 0x80 output, 0x40 active high, 0x20 debounce (inputs), low
+bits the function's place in its list. Outputs: Null, External Alarm,
+PL/DPL - CSQ Detect, CSQ Detect. Inputs: Null, External PTT, I/O Hook,
+Rx Audio Mute, Public Address. The bench radio is General I/O with every
+pin Null (pin 4 active high, pin 8 an output).
+
 ### Scan screen (F8)
 
 Established on 2026-12-19 from 19 RSS 3.2 saves, one setting changed in

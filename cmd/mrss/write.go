@@ -171,10 +171,14 @@ func describe(have, want *[radio.CodeplugSize]byte) []string {
 	if herr == nil && werr == nil {
 		out = append(out, codeplug.Changes(hc.RadioWide(), wc.RadioWide())...)
 		out = append(out, codeplug.ScanChanges(hc.Scan(), wc.Scan())...)
+		out = append(out, codeplug.AccChanges(hc.Accessories(), wc.Accessories())...)
+		for o := 0x52; o <= 0x59; o++ {
+			known[o] = true
+		}
 		for _, o := range []int{0x47, 0x48, 0x4c, 0x4d, 0x4f} {
 			known[o] = true
 		}
-		if have[0x46]&^0x20 == want[0x46]&^0x20 {
+		if have[0x46]&^0x2b == want[0x46]&^0x2b { // handset; accessory audio
 			known[0x46] = true
 		}
 		if have[0x49]&^0xfa == want[0x49]&^0xfa { // 0x10 scan button, the rest Scan screen

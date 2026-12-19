@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,6 +39,10 @@ const usage = `usage:
   mrss scan ARCHIVE OUT KEY=VALUE...   the Scan screen: list=1,3,5|all|none talkback=on
                                      activetone=on priority=none|single|dual prio=MODE
                                      priotone=on hang=SECONDS sample=SECONDS
+  mrss accessories ARCHIVE OUT KEY=VALUE...   External Accessories: type=remote delay=2.5
+                                     rxaudio=flat|muted extmic=on|off txflat=pre|post
+                                     pinN=FUNCTION pinN.dir=in|out pinN.debounce=on pinN.level=high
+                                     (N: 4 6 8 9 12 14; FUNCTION by unique prefix, e.g. pin4=csq)
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
@@ -69,6 +74,8 @@ func main() {
 		err = setFreq(args)
 	case "alias":
 		err = setAlias(args)
+	case "accessories":
+		err = accCmd(args)
 	case "scan":
 		err = scanCmd(args)
 	case "squelch":
@@ -201,6 +208,11 @@ func show(args []string) error {
 	fmt.Println("Radio Wide:")
 	for _, f := range c.RadioWide().Fields() {
 		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
+	}
+	fmt.Println()
+	fmt.Println("External Accessories (F4):")
+	for _, l := range accText(c) {
+		fmt.Println("  " + l)
 	}
 	fmt.Println()
 	fmt.Println("Scan (F8):")
@@ -760,6 +772,123 @@ func scanCmd(args []string) error {
 			return err
 		}
 		for _, l := range scanText(c) {
+			fmt.Println(l)
+		}
+		return nil
+	})
+}
+
+func accText(c *codeplug.Codeplug) []string {
+	a := c.Accessories()
+	yes := map[bool]string{true: "yes", false: "no"}
+	out := []string{
+		fmt.Sprintf("Acc external (type)       %s (custom: %s)", a.Type, yes[a.Custom]),
+		fmt.Sprintf("Power-up delay (delay)    %.1f s", a.PowerUpDelay),
+		fmt.Sprintf("RX audio output (rxaudio) %s", map[bool]string{true: "Unmuted/Flat (pin 11, unsquelched)", false: "Muted/De-emphasized"}[a.RXUnmuted]),
+		fmt.Sprintf("External mic (extmic)     %s", map[bool]string{true: "External Mic. Audio", false: "No External Mic."}[a.ExtMic]),
+		fmt.Sprintf("TX flat audio (txflat)    %s", map[bool]string{true: "Post limiter", false: "Pre limiter"}[a.TXPost]),
+	}
+	for _, p := range a.Pins {
+		dir := map[bool]string{true: "output", false: "input"}[p.Output]
+		deb := ""
+		if !p.Output {
+			deb = ", debounce " + map[bool]string{true: "on", false: "off"}[p.Debounce]
+		}
+		out = append(out, fmt.Sprintf("Pin %-2d %-18s %s, %s%s, active %s", p.Pin, fmt.Sprintf("(pin%d)", p.Pin), p.Function, dir, deb,
+			map[bool]string{true: "high", false: "low"}[p.ActiveHigh]))
+	}
+	return out
+}
+
+func accCmd(args []string) error {
+	if len(args) < 3 {
+		return errors.New("accessories ARCHIVE OUT KEY=VALUE...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		a := c.Accessories()
+		// The type first: it loads a preset that other keys then change.
+		rest := args[2:]
+		for _, kv := range rest {
+			k, v, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(k, "type") {
+				t, err := choose(v, codeplug.AccTypes...)
+				if err != nil {
+					return fmt.Errorf("type: %w", err)
+				}
+				a.Type = t
+				if err := c.SetAccessories(a); err != nil {
+					return err
+				}
+				a = c.Accessories()
+			}
+		}
+		for _, kv := range rest {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("%q: give KEY=VALUE", kv)
+			}
+			k, lv := strings.ToLower(k), strings.ToLower(v)
+			pick2 := func(a, b string) (bool, error) {
+				switch lv {
+				case a, "on", "yes", "true":
+					return true, nil
+				case b, "off", "no", "false":
+					return false, nil
+				}
+				return false, fmt.Errorf("%q: give %s or %s", kv, a, b)
+			}
+			var err error
+			switch {
+			case k == "type":
+			case k == "delay":
+				a.PowerUpDelay, err = strconv.ParseFloat(strings.TrimSuffix(lv, "s"), 64)
+			case k == "rxaudio":
+				a.RXUnmuted, err = pick2("flat", "muted")
+			case k == "extmic":
+				a.ExtMic, err = pick2("on", "off")
+			case k == "txflat":
+				a.TXPost, err = pick2("post", "pre")
+			case strings.HasPrefix(k, "pin"):
+				name, field, _ := strings.Cut(strings.TrimPrefix(k, "pin"), ".")
+				n, perr := strconv.Atoi(name)
+				i := slices.IndexFunc(a.Pins, func(p codeplug.Pin) bool { return p.Pin == n })
+				if perr != nil || i < 0 {
+					return fmt.Errorf("%q: pins are 4 6 8 9 12 14", kv)
+				}
+				p := &a.Pins[i]
+				switch field {
+				case "":
+					list := codeplug.InputFunctions
+					if p.Output {
+						list = codeplug.OutputFunctions
+					}
+					p.Function, err = choose(v, list...)
+				case "dir":
+					var out bool
+					if out, err = pick2("out", "in"); err == nil && out != p.Output {
+						p.Output, p.Function = out, "Null" // RSS's list changes with the direction
+						if out {
+							p.Debounce = false
+						}
+					}
+				case "debounce":
+					p.Debounce, err = pick2("on", "off")
+				case "level":
+					p.ActiveHigh, err = pick2("high", "low")
+				default:
+					return fmt.Errorf("%q: pin keys are pinN, pinN.dir, pinN.debounce, pinN.level", kv)
+				}
+			default:
+				return fmt.Errorf("%q: keys are type delay rxaudio extmic txflat pinN...", kv)
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", kv, err)
+			}
+		}
+		if err := c.SetAccessories(a); err != nil {
+			return err
+		}
+		for _, l := range accText(c) {
 			fmt.Println(l)
 		}
 		return nil

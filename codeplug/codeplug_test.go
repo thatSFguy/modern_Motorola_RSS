@@ -543,3 +543,43 @@ func TestScan(t *testing.T) {
 		t.Errorf("non-priority: %+v", g)
 	}
 }
+
+func TestAccessories(t *testing.T) {
+	img, c := benchLayout(t)
+	// As the bench radio: General I/O, every pin Null.
+	copy(img[0x52:], []byte{0x01, 0x97, 0x00, 0x00, 0x80, 0x00, 0x00, 0xc0})
+	c.fixHeader()
+	a := c.Accessories()
+	a.RXUnmuted, a.TXPost, a.PowerUpDelay = true, true, 1.2
+	a.Pins[0].Function = "CSQ Detect"
+	a.Pins[2].Output, a.Pins[2].Function, a.Pins[2].Debounce = false, "External PTT", true
+	if err := c.SetAccessories(a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Parse(img); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Accessories()
+	a.Custom = true
+	if fmt.Sprint(got) != fmt.Sprint(a) {
+		t.Errorf("set %+v\nread %+v", a, got)
+	}
+	before := append([]byte(nil), img...)
+	bad := []func(*Accessories){
+		func(a *Accessories) { a.Pins[0].Output = false },          // pin 4 is output only
+		func(a *Accessories) { a.Pins[1].Function = "CSQ Detect" }, // an output function on an input
+		func(a *Accessories) { a.PowerUpDelay = 5 },
+		func(a *Accessories) { a.Type = "Modem" },
+		func(a *Accessories) { a.Pins = a.Pins[:5] },
+	}
+	for i, f := range bad {
+		a := c.Accessories()
+		f(&a)
+		if c.SetAccessories(a) == nil {
+			t.Errorf("bad accessories %d accepted", i)
+		}
+	}
+	if !bytes.Equal(img, before) {
+		t.Error("refused accessories changed the codeplug")
+	}
+}
