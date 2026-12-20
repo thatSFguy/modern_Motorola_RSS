@@ -139,6 +139,9 @@ type Mode struct {
 	Narrow bool
 	RXSq   Squelch // RX squelch type and code
 	TXSq   Squelch // TX squelch type and code
+	// Scan is a P1225 Scan channel (Channel Type Scan): no frequencies,
+	// receive word EEEEEE and transmit word FFFFFF.
+	Scan bool
 	ModeOptions
 	Raw [15]byte
 }
@@ -175,9 +178,38 @@ func (c *Codeplug) Modes() []Mode {
 		m.TX = synthB(m.Raw[txWord:txWord+3], c.Model.Band.UHF)
 		m.Narrow = m.Raw[narrowByte]&narrowBit != 0
 		m.RXSq, m.TXSq = squelchOf(m.Raw)
-		m.ModeOptions = optionsOf(m.Raw)
+		m.ModeOptions = optionsOf(m.Raw, c.Model.Product == Portable)
+		m.Scan = c.Model.Product == Portable && m.RX == -1
 	}
 	return out
+}
+
+// SetScanChannel makes P1225 mode i a Scan channel, as RSS's Channel Type
+// Scan does: its frequencies are cleared. RSS needs one Conventional mode
+// left. SetFreq makes it Conventional again.
+func (c *Codeplug) SetScanChannel(i int) error {
+	b := c.block(TypeModes)
+	if i < 0 || i >= b.Count {
+		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
+	}
+	if c.Model.Product != Portable {
+		return errors.New("Channel Type Scan is a portable (P1225) setting")
+	}
+	conv := 0
+	for _, m := range c.Modes() {
+		if !m.Scan && m.Index != i {
+			conv++
+		}
+	}
+	if conv == 0 {
+		return errors.New("a P1225 needs at least one Conventional channel (RSS refuses otherwise)")
+	}
+	start, _ := b.data()
+	r := c.img[start+15*i:]
+	copy(r[rxWord:], []byte{0xee, 0xee, 0xee})
+	copy(r[txWord:], []byte{0xff, 0xff, 0xff})
+	c.fix(b)
+	return nil
 }
 
 // SetNarrow sets mode i's channel spacing and fixes the block check.

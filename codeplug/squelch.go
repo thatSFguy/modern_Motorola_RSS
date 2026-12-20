@@ -1,10 +1,12 @@
 package codeplug
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Squelch, as RSS 3.2's Mode screen sets it. Established from 22 RSS saves
@@ -169,23 +171,38 @@ type ModeOptions struct {
 	BusyInhibit bool `json:"busyInhibit"`
 	XPand       bool `json:"xpand"`     // byte 11 bit 0x40
 	PowerHigh   bool `json:"powerHigh"` // byte 11 bit 0x80; RSS greys it with a Hi/Low Power button
-	Local       bool `json:"local"`     // byte 11 bit 0x10; RSS greys it with a Local/Distance button
+	Local       bool `json:"local"`     // byte 11 bit 0x10; RSS greys it with a Local/Distance button; not on a portable
+	// Portable (P1225) only: VOX, byte 13 bit 0x20; Battery Saver, byte 11
+	// bits 4–5 (BatterySavers). Empty and false on other models.
+	VOX          bool   `json:"vox,omitempty"`
+	BatterySaver string `json:"batterySaver,omitempty"`
 }
 
+// BatterySavers are the P1225's Battery Saver choices, by code.
+var BatterySavers = []string{"Off", "Short", "Medium", "Long"}
+
 const (
-	busyBit  = 0x80 // sqByte
-	xpandBit = 0x40 // optByte
-	powerBit = 0x80
-	localBit = 0x10
+	busyBit   = 0x80 // sqByte
+	xpandBit  = 0x40 // optByte
+	powerBit  = 0x80
+	localBit  = 0x10
+	saverMask = 0x30 // optByte, portable
+	voxBit    = 0x20 // narrowByte (13), portable
 )
 
-func optionsOf(r [15]byte) ModeOptions {
-	return ModeOptions{
+func optionsOf(r [15]byte, portable bool) ModeOptions {
+	o := ModeOptions{
 		BusyInhibit: r[sqByte]&busyBit != 0,
 		XPand:       r[optByte]&xpandBit != 0,
 		PowerHigh:   r[optByte]&powerBit != 0,
-		Local:       r[optByte]&localBit != 0,
 	}
+	if portable {
+		o.VOX = r[narrowByte]&voxBit != 0
+		o.BatterySaver = BatterySavers[r[optByte]&saverMask>>4]
+	} else {
+		o.Local = r[optByte]&localBit != 0
+	}
+	return o
 }
 
 // SetOptions sets mode i's options. Power and Local/Distance may change
@@ -197,7 +214,21 @@ func (c *Codeplug) SetOptions(i int, o ModeOptions) error {
 	}
 	start, _ := b.data()
 	r := c.img[start+recLen*i:]
-	old := optionsOf([15]byte(r[:15]))
+	portable := c.Model.Product == Portable
+	old := optionsOf([15]byte(r[:15]), portable)
+	saver := slices.Index(BatterySavers, o.BatterySaver)
+	switch {
+	case portable && o.Local:
+		return errors.New("a portable has no Local/Distance")
+	case portable && saver < 0:
+		return fmt.Errorf("battery saver %q: one of %s", o.BatterySaver, strings.Join(BatterySavers, ", "))
+	case portable && saver > 0 && o.BusyInhibit && o.BatterySaver == old.BatterySaver:
+		return errors.New("TX Inhibit on Busy cannot be on with the battery saver on (RSS greys it)")
+	case portable && saver > 0:
+		o.BusyInhibit = false // as RSS does when the battery saver is turned on
+	case !portable && (o.VOX || o.BatterySaver != ""):
+		return errors.New("VOX and the battery saver are portable (P1225) settings")
+	}
 	w := c.RadioWide()
 	btn := func(name string) bool { return w.ButtonA == name || w.ButtonB == name || w.ButtonC == name }
 	if o.PowerHigh != old.PowerHigh && btn("Hi/Low Power") {
@@ -215,7 +246,12 @@ func (c *Codeplug) SetOptions(i int, o ModeOptions) error {
 	set(sqByte, busyBit, o.BusyInhibit)
 	set(optByte, xpandBit, o.XPand)
 	set(optByte, powerBit, o.PowerHigh)
-	set(optByte, localBit, o.Local)
+	if portable {
+		r[optByte] = r[optByte]&^saverMask | byte(saver)<<4
+		set(narrowByte, voxBit, o.VOX)
+	} else {
+		set(optByte, localBit, o.Local)
+	}
 	c.fix(b)
 	return nil
 }
