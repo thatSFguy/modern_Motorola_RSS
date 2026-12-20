@@ -104,7 +104,8 @@ func TestUHFSynth(t *testing.T) {
 // them (they carry serial numbers, so they are not in the repo).
 var oracle = map[string]string{
 	"MU1": "MM34", "MU2": "MM34", "MU4": "MM34", "MU5": "MM34", "MU6": "MM34",
-	"MRU1": "MR44", "MRU2": "MR44", "MRU3": "MR44", "MRU4": "MR44",
+	"MRU1": "MR44", "MRU2": "MR44", "MRU4": "MR44",
+	"MRA1": "MR44", "MRA2": "MR44", "MRA3": "MR44", "MRA4": "MR44", "MRA5": "MR44", "MRA6": "MR44", "MRA7": "MR44", "MRA8": "MR44",
 	"MPU1": "MPD", "MPU2": "MPD", "MPV3": "MP93", "MPV4": "MP93",
 	"MJ5": "MSJ44", "MJ6": "MSJ45", "MRV1": "MSR43", "MRV2": "MSR43",
 	"MK3": "MSJ33",

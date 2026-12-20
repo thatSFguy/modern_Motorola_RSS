@@ -145,7 +145,7 @@ used for the receive word when the synthesizer's field 0x36 is 1:
 The step is the first of 6.25, 5, 3.75, 2.5 kHz that divides the LO;
 A = (LO/step) mod P, N = (LO/step) div P. RSS saves of an R1225 UHF
 (M44GRC90C2AA, 4 retunes) and of an archive changed to an R1225 VHF
-(M43GRC90C2AA, 2 retunes) match mrss byte for byte, except byte 13 below.
+(M43GRC90C2AA, 2 retunes) match mrss byte for byte, byte 13 included.
 Where the DLL sets field 0x36 was not found; mrss sets it for every R1225
 (GUESSED for M43GRC90C1AA, M44GRC90C4AA/C5AA, M03/M04GRC90C2AA, which
 were not tried).
@@ -166,14 +166,21 @@ ranges, codes 0 0 1 2 3 4 5 6 7 7.
 | R1225 146–174 | 140, 144, 148 … 172, 176.81, 180.8 | FROM THE DLL |
 | R1225 444–474 | 445.0 (empty), 441.85, 446.15, 450.45 … 476.25, 480.5 | CONFIRMED (TX codes 4 and 7) |
 
-### R1225 byte 13 (not decoded)
+### R1225 byte 13: receive band select
 
-On the R1225, RSS rewrites the low bits of byte 13 when the receive
-frequency changes: 01 for 444.005, 446.15 and 450 MHz, 04 for 467.5625
-MHz. It is not the VCO table above; see "R1225 byte 13 samples" below for
-the points collected. mrss leaves the byte alone, so retuning an R1225's
-receive frequency is not yet byte-exact. This is one reason the R1225
-stays read-only.
+On the R1225, RSS rewrites bits 0–2 of byte 13 when the receive frequency
+changes (CONFIRMED, 14 saves of an M44GRC90C2AA, transmit fixed): 1 at
+444.005, 446.15, 448, 450 and 452 MHz; 2 at 456, 460 and 463 MHz; 4 at
+465, 467.5625, 469 and 473 MHz. A VHF R1225 (M43GRC90C2AA) kept 1 at
+146.34 and 151.82 MHz. mrss writes 1, 2 or 4 for the lower, middle and
+upper third of the band; the edges (454 and 464 MHz on 444–474) are
+GUESSED, and so is the rule on the other repeater bands. It is not from
+the DLL: the EXE probably computes it.
+
+RSS refused 455.00375 MHz as an R1225 receive frequency: "must be an even
+multiple of 6.25 kHz, 5 kHz, or 3.75 kHz" (CONFIRMED; its transmit took
+473.9975, a 2.5 kHz multiple). mrss does not yet refuse 2.5 kHz receive
+frequencies on the R1225.
 
 ## Screens that differ (CONFIRMED, RSS 3.2 screenshots)
 
@@ -222,5 +229,5 @@ and 14 hold the P1225's and R1225's extra fields is not known.
 - Write: which ranges RSS writes for each model (the M43's is 0x2DBA–0x2FFF;
   the P1225 and R1225 may differ), and whether the same "verifying radio"
   checks run. Capture an RSS write first; mrss refuses until then.
-- The repeater's byte 13, and the P1225's and R1225's own Mode fields, by
+- The repeater's byte 13 edges, and the P1225's and R1225's own Mode fields, by
   the one-change-per-save method.

@@ -85,6 +85,21 @@ func (b *Band) vcoCode(hz int64) byte {
 	return 0
 }
 
+// rxThird is the R1225's receive band select, byte 13 bits 0–2: 1, 2 or
+// 4 for the lower, middle and upper third of the band. Seen in 14 RSS
+// saves (444–474 MHz: 1 up to 452, 2 from 456 to 463, 4 from 465); the
+// exact edges, thirds, are a guess.
+func (b *Band) rxThird(hz int64) byte {
+	third := (b.Hi - b.Lo) / 3
+	switch {
+	case hz < b.Lo+third:
+		return 1
+	case hz < b.Lo+2*third:
+		return 2
+	}
+	return 4
+}
+
 // In reports whether hz is inside the band.
 func (b *Band) In(hz int64) bool { return hz >= b.Lo && hz <= b.Hi }
 

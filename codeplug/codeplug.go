@@ -481,6 +481,9 @@ func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
 		r[vcoByte] = r[vcoByte]&^7 | c.Model.Band.vcoCode(tx)
 	}
 	r[spurByte] = r[spurByte]&^0x40 | spurFlag(rx)
+	if c.Model.Product == Repeater {
+		r[talkVCO] = r[talkVCO]&^7 | c.Model.Band.rxThird(rx)
+	}
 	if at := c.talkaroundAt(); at != 0 {
 		if err := c.talkEntry(at, i, rx); err != nil {
 			return err
