@@ -19,11 +19,11 @@ func TestScrambleVector(t *testing.T) {
 	plain, _ := hex.DecodeString(vecPlain)
 	want, _ := hex.DecodeString(vecCipher)
 	b := bytes.Clone(plain)
-	scramble(b, true)
+	Scramble(b, true)
 	if !bytes.Equal(b, want) {
 		t.Fatalf("encrypt:\n got %x\nwant %x", b, want)
 	}
-	scramble(b, false)
+	Scramble(b, false)
 	if !bytes.Equal(b, plain) {
 		t.Fatalf("decrypt:\n got %x\nwant %x", b, plain)
 	}

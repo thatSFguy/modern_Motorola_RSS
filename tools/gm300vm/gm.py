@@ -1,0 +1,206 @@
+"""Drive the GM300 RSS (DOS, text mode) in the FreeDOS VM (boot.sh).
+
+    python3 -I gm.py "screen()"          # print the 80x25 text screen
+    python3 -I gm.py "keys('f2')" "screen()"
+
+The screen is read straight from VGA text memory (0xb8000) over QMP, so
+scripts can wait for and match exact text instead of screenshots.
+"""
+import os, re, sys, time
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'rssvm'))
+import qmp
+
+V = os.environ.get('GM300VM') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'archives', 'gm300vm')
+_f = None
+
+
+def f():
+    global _f
+    if _f is None:
+        _f = qmp.conn(os.path.join(V, 'qmp.sock'))
+    return _f
+
+
+def hmp(c):
+    return qmp.cmd(f(), 'human-monitor-command', **{'command-line': c})['return']
+
+
+def cells():
+    """The 2000 (char, attr) pairs of the text screen."""
+    out = hmp('xp /4000bx 0xb8000')
+    b = [int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})\b', re.sub(r'^[0-9a-f]+:', '', out, flags=re.M))]
+    return list(zip(b[0::2], b[1::2]))
+
+
+def lines():
+    c = cells()
+    return [''.join(chr(ch) if 32 <= ch < 127 else ' ' for ch, _ in c[r*80:(r+1)*80]) for r in range(25)]
+
+
+def cursor():
+    """(row, col) of the cursor, from the BIOS data area."""
+    b = [int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})\b', hmp('xp /2bx 0x450').split(':', 1)[1])]
+    return b[1], b[0]
+
+
+def field():
+    """The text of the cursor's row: which field is being edited."""
+    r, c = cursor()
+    return lines()[r].rstrip()
+
+
+def screen():
+    r, c = cursor()
+    for i, l in enumerate(lines()):
+        print('%2d%s%s' % (i, '>' if i == r else ' ', l.rstrip()))
+
+
+def text():
+    return '\n'.join(lines())
+
+
+def wait(s, t=30):
+    """Wait until S (a regex) is on the screen."""
+    end = time.time() + t
+    while time.time() < end:
+        if re.search(s, text()):
+            return True
+        time.sleep(0.5)
+    raise SystemExit('timeout waiting for %r\n%s' % (s, text()))
+
+
+def keys(*ks, delay=0.3):
+    for k in ks:
+        qmp.key(f(), k)
+        time.sleep(delay)
+
+
+def typ(s):
+    qmp.typ(f(), s)
+
+
+def start():
+    """From power-on: leave the FreeDOS installer for DOS, run RSS from D:,
+    and stop at its main menu."""
+    wait('Turkish', 90); time.sleep(2); keys('ret')
+    wait('Return to DOS'); time.sleep(2); keys('down'); time.sleep(1); keys('ret')
+    wait('aborted'); time.sleep(2)
+    typ('d:'); keys('ret'); typ('gm300'); keys('ret')
+    wait('Press Any Key To Continue'); keys('spc')
+    wait('MAIN MENU')
+
+
+def main_menu():
+    """F10 until the main menu shows (never from a screen that asks)."""
+    for _ in range(4):
+        if 'MAIN MENU' in text():
+            return
+        keys('f10'); time.sleep(2)
+    wait('MAIN MENU', 5)
+
+
+def run_rss():
+    """At the D:\\> prompt: start RSS and stop at its main menu."""
+    typ('gm300'); keys('ret')
+    wait('Press Any Key To Continue'); time.sleep(1); keys('spc')
+    wait('MAIN MENU'); time.sleep(1)
+
+
+def restart_rss():
+    """Quit RSS to DOS and start it again (it runs out of memory)."""
+    main_menu(); keys('f10'); wait('Exit to DOS'); time.sleep(1)
+    keys('f10'); wait(r'D:\\>'); time.sleep(1)
+    run_rss()
+
+
+def path(p):
+    """In an Archive Path field: overwrite it with P."""
+    typ(p); keys(*['delete'] * 12, delay=0.1); keys('ret')
+
+
+def load_base(p='D:\\ARCHIVE'):
+    """GET the first archive listed in folder P (the base)."""
+    main_menu(); keys('f3'); wait('GET / SAVE MENU'); time.sleep(1)
+    keys('f3'); wait('GET FILE'); time.sleep(1)
+    if 'Path Does Not Exist' not in text():
+        keys('f2'); wait('Enter Path Name'); time.sleep(0.5)
+    path(p); wait('RADIO SERIAL NUMBERS'); time.sleep(1)
+    keys('f8'); wait('GET / SAVE MENU'); time.sleep(1)
+
+
+def save_to(p):
+    """Save the codeplug in RSS into folder P (which must exist and be
+    empty), skipping the backup diskette."""
+    main_menu(); keys('f3'); wait('GET / SAVE MENU'); time.sleep(1)
+    keys('f7'); wait('Press F8 To Save File'); time.sleep(1)
+    keys('f2'); wait('Enter Path Name'); time.sleep(0.5)
+    path(p); wait('Continue to Create New File'); time.sleep(1)
+    keys('f2'); wait('Press F8 To Save File'); time.sleep(1)
+    keys('f8'); wait('FILE BACKUP PROCEDURE'); time.sleep(1)
+    keys('f10'); wait('GET / SAVE MENU'); time.sleep(1)
+
+
+def mode_screen():
+    main_menu(); keys('f4'); wait('CHANGE/VIEW CODEPLUG MENU'); time.sleep(1)
+    keys('f5'); wait('CHANGE/VIEW:MODE'); time.sleep(1)
+
+
+def goto(label, n=40):
+    """Press Enter until the cursor is on the row with LABEL."""
+    for _ in range(n):
+        if label in field():
+            return
+        keys('ret'); time.sleep(0.4)
+    raise SystemExit('field %r not found' % label)
+
+
+ORACLE = os.path.join(V, '..', 'gm300-oracle')
+
+
+def exp(n, name, screen_fn, seq):
+    """Load the base, open a screen, play SEQ (key names; ('t', s) types
+    s; ('goto', label) moves to a field), save into D:\\E\\n and copy the
+    file to archives/gm300-oracle/NAME.bin, logging what was done."""
+    import glob, json, shutil
+    load_base(); screen_fn()
+    for k in seq:
+        if isinstance(k, tuple) and k[0] == 't':
+            typ(k[1])
+        elif isinstance(k, tuple) and k[0] == 'goto':
+            goto(k[1])
+        else:
+            keys(k)
+        time.sleep(0.5)
+    after = text()
+    save_to('D:\\E\\%03d' % n)
+    time.sleep(1)
+    got = [g for g in glob.glob(os.path.join(V, 'rss', 'E', '%03d' % n, '*')) if not g.lower().endswith('.dbf')]
+    if len(got) != 1:
+        raise SystemExit('expected one archive in E/%03d, found %s' % (n, got))
+    os.makedirs(ORACLE, exist_ok=True)
+    shutil.copy(got[0], os.path.join(ORACLE, name + '.bin'))
+    with open(os.path.join(ORACLE, 'log.jsonl'), 'a') as lf:
+        lf.write(json.dumps({'n': n, 'name': name, 'seq': seq, 'screen': after}) + '\n')
+    print('saved', name)
+
+
+def probe(folder, screens=(('mode', None),)):
+    """Load the archive in FOLDER and return {name: screen text} for each
+    screen (name, function opening it; None = the Mode screen). If RSS
+    complains on loading, returns {'error': screen text}."""
+    try:
+        load_base(folder)
+    except SystemExit:
+        t = text()
+        main_menu()
+        return {'error': t}
+    out = {}
+    for name, fn in screens:
+        (fn or mode_screen)()
+        out[name] = text()
+    return out
+
+
+if __name__ == '__main__':
+    for a in sys.argv[1:]:
+        eval(a)
