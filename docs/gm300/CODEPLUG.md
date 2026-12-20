@@ -21,10 +21,14 @@ zero sums in both samples (INFERRED except A):
 | Record | Span (base sample) | Bytes 0-1 | Notes |
 |---|---|---|---|
 | A | 0x200-0x214 (21 bytes) | 2f 01 | Mode 1 (CONFIRMED) |
-| B | 0x215-0x22e | 5a 01 | ? |
-| C | 0x22f-0x23b | 10 43 | ? |
-| D | 0x23c-0x256 | 30 02 | two repeated 12-byte entries; missing in the other sample |
-| E | 0x257-0x26c | 50 06 | identical in both samples |
+| B | 0x215-0x22e | 5a 01 | ? (every byte from 0x215 refused when only A's checksum was fixed) |
+| C | 0x22f-0x23b | 10 43 | Radio-wide scan options; checksum moved at 0x23b, its last byte |
+| D | 0x23c-0x256 | 30 02 | Call list: two 12-byte entries (IDs 2222, 3333); missing in the other sample |
+| E | 0x257-0x26c | 50 06 | Accessory connector; identical in both samples |
+
+The checksum is not always at +2: the byte RSS adjusted was 0x23b in C
+and 0x243 in D (one change per save, CONFIRMED). Take the compensating
+byte from a save before writing an encoder for a record.
 
 After the last record: 0xff in the samples (RSS fills it with its own
 copyright text when it saves; meaningless).
@@ -79,7 +83,25 @@ frequencies that are only on the 6.25 kHz step.
 archives/gm300-oracle go test ./gm300` applies each change to RSS's base
 save and must match the file RSS saved, byte for byte (key aside).
 
+### Other screens (one change per save, CONFIRMED moves; meaning INFERRED)
+
+| Screen, change | Bytes moved (base > saved) | Checksum byte |
+|---|---|---|
+| Radio Wide: TOT Rekey Off > 6.0 s | 0x67 e0>e1 (low bits: rekey step) | 0x76 |
+| Radio Wide: Forced Monitor Off > On | 0x66 00>6a, 0x67 e0>e2 (bit 1) | 0x76 |
+| Radio Wide: Handset N > Y | 0x64 00>80 (bit 7) | 0x76 |
+| Scan: Hang Time 2.5 > next | 0x230 43>00 | 0x23b |
+| Scan: Talk Back Y > N | 0x234 10>11 (bit 0) | 0x23b |
+| Scan: Priority 2 Mode Off > next | 0x233 ff>00 | 0x23b |
+| Call List entry 1: Strip PL N > Y | 0x23e 45>05 (bit 6) | 0x243 |
+| Call List entry 1: Acknowledge Y > N | 0x23e 45>c7, 0x245 83>81 | 0x243 |
+| Accessory: pin 4 debounce No > Yes | 0x25f 00>80 (bit 7), 0x260 59>19, 0x26b c0>80 | 0x260 or 0x26b: unclear |
+
+The Radio Wide screen also shows the model's band (UHF 438.0-470.0 MHz),
+power (10 W), squelch (Coded) and mode count; where they live is not known.
+
 ## Elsewhere
 
-- 0x12-0x87: a block whose bytes sum to 0 in every file; holds what look
-  like per-radio tables. Untouched by every Mode-screen change.
+- 0x12-0x87: the radio-wide block (options above), checksum 0x76. It also
+  holds what look like per-radio tables (0x30-0x55, alignment?): mrss must
+  carry those through untouched.

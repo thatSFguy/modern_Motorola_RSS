@@ -161,6 +161,18 @@ def cv_screen(key, title):
 
 
 radio_wide = cv_screen('f2', 'CHANGE/VIEW:RADIO WIDE')
+call_list = cv_screen('f9', 'CALL LIST CONFIGURATION')
+
+
+def rw_sub(key, title):
+    """A screen under Radio Wide (F7 scan options, F9 accessory)."""
+    def fn():
+        radio_wide(); keys(key); wait(title); time.sleep(1)
+    return fn
+
+
+scan_options = rw_sub('f7', 'RADIO-WIDE SCAN OPTIONS')
+accessory = rw_sub('f9', 'ACCESSORY CONNECTOR CONFIG')
 
 
 def goto(label, n=40):
