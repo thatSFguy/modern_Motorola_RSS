@@ -108,7 +108,7 @@ var oracle = map[string]string{
 	"MRA1": "MR44", "MRA2": "MR44", "MRA3": "MR44", "MRA4": "MR44", "MRA5": "MR44", "MRA6": "MR44", "MRA7": "MR44", "MRA8": "MR44",
 	"MPU1": "MPD", "MPU2": "MPD", "MPV3": "MP93", "MPV4": "MP93",
 	"MJ5": "MSJ44", "MJ6": "MSJ45", "MRV1": "MSR43", "MRV2": "MSR43",
-	"MK3": "MSJ33",
+	"MK3": "MSJ33", "MK4": "MSJ33",
 }
 
 // TestModelsMatchRSS retunes each base as RSS did, to the frequencies RSS

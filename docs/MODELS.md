@@ -158,11 +158,11 @@ ranges, codes 0 0 1 2 3 4 5 6 7 7.
 
 | Band | Ranges (MHz) | How sure |
 |---|---|---|
-| 136–160 | 131.0, 133.6, 137.2, 140.8, 144.4, 148.0, 151.6, 155.2, 158.8, 162.41, 170.0 | FROM THE DLL |
+| 136–160 | 131.0, 133.6, 137.2, 140.8, 144.4, 148.0, 151.6, 155.2, 158.8, 162.41, 170.0 | CONFIRMED (codes 3 and 7, M33DGC90J1AA) |
 | 150–174 | 145.0 … 176.41, 184.0 (the M43's) | CONFIRMED |
 | 450–470, 450–474 | 445.0, 447.6, 451.2, 454.8, 458.4, 462.0, 465.6, 469.2, 472.8, 476.41, 484.0 | CONFIRMED (UHF M1225 saves) |
 | 470–494 | 465.0 … 496.41, 504.0 (450 table + 20) | FROM THE DLL |
-| 490–514 | 485.0, 497.6 … 526.41, 524.0 (the last range is empty in the DLL) | FROM THE DLL |
+| 490–514 | 485.0, 497.6 … 526.41, 524.0 (the last range is empty in the DLL) | CONFIRMED (code 4, M44DGC90J5AA) |
 | R1225 146–174 | 140, 144, 148 … 172, 176.81, 180.8 | FROM THE DLL |
 | R1225 444–474 | 445.0 (empty), 441.85, 446.15, 450.45 … 476.25, 480.5 | CONFIRMED (TX codes 4 and 7) |
 
@@ -208,8 +208,8 @@ and 14 hold the P1225's and R1225's extra fields is not known.
 
 - `TestModelsMatchRSS` (MRSS_RSS_MODELS): RSS 3.2 saves, each one mode
   retuned from a base archive; mrss's SetFreq must give the same codeplug
-  from 0x13 to the end. UHF M1225 (M34DGC90E2AA, M44DGC90J2AA), VHF M1225
-  (M33DGC90J1AA), P1225 (P94ZPD90C2AA, P93ZRC90A2AA), R1225 (M44GRC90C2AA,
+  from 0x13 to the end (26 saves). UHF M1225 (M34DGC90E2AA, M44DGC90J2AA,
+  M44DGC90J5AA), VHF M1225 (M33DGC90J1AA), P1225 (P94ZPD90C2AA, P93ZRC90A2AA), R1225 (M44GRC90C2AA,
   M43GRC90C2AA).
 - `TestWordsRoundTrip` (MRSS_ARCHIVES, MRSS_RSS_ARCHIVES, MRSS_RSS_MODELS):
   every receive and transmit word in every archive on hand re-encodes to
