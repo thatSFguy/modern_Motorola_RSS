@@ -85,19 +85,29 @@ func (b *Band) vcoCode(hz int64) byte {
 	return 0
 }
 
-// rxThird is the R1225's receive band select, byte 13 bits 0–2: 1, 2 or
-// 4 for the lower, middle and upper third of the band. Seen in 14 RSS
-// saves (444–474 MHz: 1 up to 452, 2 from 456 to 463, 4 from 465); the
-// exact edges, thirds, are a guess.
-func (b *Band) rxThird(hz int64) byte {
-	third := (b.Hi - b.Lo) / 3
+// rxSelect is the R1225's receive band select, byte 13 bits 0–2, as RSS
+// 3.2 stores it (docs/MODELS.md, 70 RSS saves): on the 146–174 and 444–474
+// MHz repeater bands, 1 below the first edge, 2 up to and including the
+// second, 4 above; on the other repeater bands always 4.
+func (b *Band) rxSelect(hz int64) byte {
+	e, ok := rxSelectEdges[b.Index]
 	switch {
-	case hz < b.Lo+third:
+	case !ok:
+		return 4
+	case hz < e[0]:
 		return 1
-	case hz < b.Lo+2*third:
+	case hz <= e[1]:
 		return 2
 	}
 	return 4
+}
+
+// rxSelectEdges are the band select edges, Hz, by band (CONFIRMED to 5 kHz
+// on each side: 153.995/154.000, 164.000/164.005, 453.995/454.000,
+// 464.000/464.005 MHz).
+var rxSelectEdges = map[int][2]int64{
+	9:  {154_000_000, 164_000_000},
+	10: {454_000_000, 464_000_000},
 }
 
 // In reports whether hz is inside the band.

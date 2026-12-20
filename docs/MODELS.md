@@ -146,9 +146,10 @@ The step is the first of 6.25, 5, 3.75, 2.5 kHz that divides the LO;
 A = (LO/step) mod P, N = (LO/step) div P. RSS saves of an R1225 UHF
 (M44GRC90C2AA, 4 retunes) and of an archive changed to an R1225 VHF
 (M43GRC90C2AA, 2 retunes) match mrss byte for byte, byte 13 included.
-Where the DLL sets field 0x36 was not found; mrss sets it for every R1225
-(GUESSED for M43GRC90C1AA, M44GRC90C4AA/C5AA, M03/M04GRC90C2AA, which
-were not tried).
+Where the DLL sets field 0x36 was not found; mrss sets it for every R1225.
+CONFIRMED for all seven R1225 models: RSS saves of bases changed to
+M43GRC90C1AA, M44GRC90C4AA/C5AA and M03/M04GRC90C2AA (2026-12-20, 24
+retunes) match mrss byte for byte too.
 
 ### VCO steering codes
 
@@ -169,13 +170,18 @@ ranges, codes 0 0 1 2 3 4 5 6 7 7.
 ### R1225 byte 13: receive band select
 
 On the R1225, RSS rewrites bits 0–2 of byte 13 when the receive frequency
-changes (CONFIRMED, 14 saves of an M44GRC90C2AA, transmit fixed): 1 at
-444.005, 446.15, 448, 450 and 452 MHz; 2 at 456, 460 and 463 MHz; 4 at
-465, 467.5625, 469 and 473 MHz. A VHF R1225 (M43GRC90C2AA) kept 1 at
-146.34 and 151.82 MHz. mrss writes 1, 2 or 4 for the lower, middle and
-upper third of the band; the edges (454 and 464 MHz on 444–474) are
-GUESSED, and so is the rule on the other repeater bands. It is not from
-the DLL: the EXE probably computes it.
+changes (CONFIRMED, 70 RSS saves of all seven R1225 models,
+tools/rssvm/batch_rxedge.py):
+
+| Band | 1 | 2 | 4 |
+|---|---|---|---|
+| 444–474 (M44GRC90C2AA, M04GRC90C2AA) | below 454.000 | 454.000 to 464.000 | above 464.000 |
+| 146–174 (M43GRC90C2AA, M03GRC90C2AA) | below 154.000 | 154.000 to 164.000 | above 164.000 |
+| 136–160, 470–494, 490–514 (M43GRC90C1AA, M44GRC90C4AA, M44GRC90C5AA) | never | never | always |
+
+Each edge is bracketed 5 kHz apart (153.995/154.000, 164.000/164.005,
+453.995/454.000, 464.000/464.005). The rule is not in the DLL's data; the
+EXE (Visual Basic) probably computes it.
 
 RSS refused 455.00375 MHz as an R1225 receive frequency: "must be an even
 multiple of 6.25 kHz, 5 kHz, or 3.75 kHz" (CONFIRMED; its transmit took
@@ -208,9 +214,9 @@ and 14 hold the P1225's and R1225's extra fields is not known.
 
 - `TestModelsMatchRSS` (MRSS_RSS_MODELS): RSS 3.2 saves, each one mode
   retuned from a base archive; mrss's SetFreq must give the same codeplug
-  from 0x13 to the end (26 saves). UHF M1225 (M34DGC90E2AA, M44DGC90J2AA,
-  M44DGC90J5AA), VHF M1225 (M33DGC90J1AA), P1225 (P94ZPD90C2AA, P93ZRC90A2AA), R1225 (M44GRC90C2AA,
-  M43GRC90C2AA).
+  from 0x13 to the end (77 saves). UHF M1225 (M34DGC90E2AA, M44DGC90J2AA,
+  M44DGC90J5AA), VHF M1225 (M33DGC90J1AA), P1225 (P94ZPD90C2AA, P93ZRC90A2AA), and all
+  seven R1225s.
 - `TestWordsRoundTrip` (MRSS_ARCHIVES, MRSS_RSS_ARCHIVES, MRSS_RSS_MODELS):
   every receive and transmit word in every archive on hand re-encodes to
   the stored bytes: the bench M43s, RSS saves of a real UHF M44DGC90E2AA,
@@ -218,9 +224,9 @@ and 14 hold the P1225's and R1225's extra fields is not known.
   P1225s, an R1225). Words outside the model's band are skipped: one
   P1225 training archive holds 237.05/309.95 MHz on a VHF portable,
   which RSS shows but would not store.
-- `TestR1225RxWord` (no env var: runs in `make check`): the 14 R1225
-  receive words and byte 13 values from those saves, copied as numbers,
-  decoded and re-encoded. The byte 13 edges between them are not pinned.
+- `TestR1225RxWord`, `TestR1225RxSelect` (no env var: run in `make
+  check`): R1225 receive words and byte 13 values from those saves,
+  copied as numbers, including both sides of every edge.
 - `TestReadRefusesUntested`, `TestWriteRefusesUntested`,
   `TestUIRefusesUntested` (cmd/mrss, the radio simulator): `mrss read`,
   `mrss write` and the UI refuse a model not tried on a radio, before
@@ -240,5 +246,5 @@ and 14 hold the P1225's and R1225's extra fields is not known.
   after the same "verifying radio" reads, as for the M43. Still to see:
   that a real radio of each kind accepts the write and reads back the
   same; mrss refuses until then.
-- The repeater's byte 13 edges, and the P1225's and R1225's own Mode fields, by
-  the one-change-per-save method.
+- The P1225's and R1225's own Mode fields, by the one-change-per-save
+  method.

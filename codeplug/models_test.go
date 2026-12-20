@@ -111,6 +111,16 @@ var oracle = map[string]string{
 	"MPU1": "MPD", "MPU2": "MPD", "MPV3": "MP93", "MPV4": "MP93",
 	"MJ5": "MSJ44", "MJ6": "MSJ45", "MRV1": "MSR43", "MRV2": "MSR43",
 	"MK3": "MSJ33", "MK4": "MSJ33",
+	// R1225 band select edges (tools/rssvm/batch_rxedge.py): MR44 and MSR43,
+	// and bases with only the model bytes changed to the other R1225s.
+	"MEU01": "MR44", "MEU02": "MR44", "MEU03": "MR44", "MEU04": "MR44", "MEU05": "MR44", "MEU06": "MR44", "MEU07": "MR44", "MEU08": "MR44", "MEU09": "MR44", "MEU10": "MR44", "MEU11": "MR44",
+	"MEV01": "MSR43", "MEV02": "MSR43", "MEV03": "MSR43", "MEV04": "MSR43", "MEV05": "MSR43", "MEV06": "MSR43", "MEV07": "MSR43", "MEV08": "MSR43", "MEV09": "MSR43",
+	"MEV10": "MSR43", "MEV11": "MSR43", "MEV12": "MSR43", "MEV13": "MSR43", "MEV14": "MSR43", "MEV15": "MSR43", "MEV16": "MSR43",
+	"MEL01": "MSRC1", "MEL02": "MSRC1", "MEL03": "MSRC1", "MEL04": "MSRC1", "MEL05": "MSRC1", "MEL06": "MSRC1",
+	"MEH01": "MSRC4", "MEH02": "MSRC4", "MEH03": "MSRC4", "MEH04": "MSRC4", "MEH05": "MSRC4", "MEH06": "MSRC4",
+	"MEK01": "MSRC5", "MEK02": "MSRC5", "MEK03": "MSRC5", "MEK04": "MSRC5", "MEK05": "MSRC5", "MEK06": "MSRC5",
+	"MEW01": "MSR03", "MEW02": "MSR03", "MEW03": "MSR03",
+	"MEX01": "MSR04", "MEX02": "MSR04", "MEX03": "MSR04",
 }
 
 // TestModelsMatchRSS retunes each base as RSS did, to the frequencies RSS

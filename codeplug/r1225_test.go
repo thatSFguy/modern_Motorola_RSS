@@ -32,14 +32,9 @@ var r1225Words = []struct {
 }
 
 // TestR1225RxWord decodes and encodes the R1225's integer-N receive word
-// (synthIntN, encodeIntN) and its byte 13 band select (rxThird) at the
-// points RSS saved. It runs without the saves; TestModelsMatchRSS checks
-// whole codeplugs when MRSS_RSS_MODELS is set.
-//
-// Not covered, because no save shows them: the band-select edges between
-// the points above (mrss splits the band in thirds, a guess), and the
-// other R1225 models (M43GRC90C1AA, M44GRC90C4AA/C5AA, M03/M04GRC90C2AA),
-// for which the integer-N word itself is assumed.
+// (synthIntN, encodeIntN) and its byte 13 band select at the points RSS
+// saved. It runs without the saves; TestModelsMatchRSS checks whole
+// codeplugs when MRSS_RSS_MODELS is set.
 func TestR1225RxWord(t *testing.T) {
 	for _, v := range r1225Words {
 		m := ModelByNumber(v.model)
@@ -54,8 +49,42 @@ func TestR1225RxWord(t *testing.T) {
 		if err != nil || !bytes.Equal(w, v.word[:]) {
 			t.Errorf("%s %d Hz: encoded % x %v, RSS saved % x", v.model, v.rx, w, err, v.word)
 		}
-		if got := m.Band.rxThird(v.rx); got != v.third {
+		if got := m.Band.rxSelect(v.rx); got != v.third {
 			t.Errorf("%s %d Hz: band select %d, RSS saved %d", v.model, v.rx, got, v.third)
+		}
+	}
+}
+
+// TestR1225RxSelect is the band select RSS 3.2 saved either side of each
+// edge, and on the bands where it is always 4 (tools/rssvm/batch_rxedge.py).
+func TestR1225RxSelect(t *testing.T) {
+	for _, c := range []struct {
+		model string
+		sel   byte
+		mhz   []float64
+	}{
+		{"M44GRC90C2AA", 1, []float64{453.5, 453.75, 453.995}},
+		{"M44GRC90C2AA", 2, []float64{454, 454.5, 455, 463.5, 464}},
+		{"M44GRC90C2AA", 4, []float64{464.005, 464.25, 464.5}},
+		{"M04GRC90C2AA", 1, []float64{450}},
+		{"M04GRC90C2AA", 2, []float64{460}},
+		{"M04GRC90C2AA", 4, []float64{470}},
+		{"M43GRC90C2AA", 1, []float64{152, 152.5, 153, 153.5, 153.995}},
+		{"M43GRC90C2AA", 2, []float64{154, 155, 155.5, 156, 160, 164}},
+		{"M43GRC90C2AA", 4, []float64{164.005, 164.25, 164.5, 165, 170}},
+		{"M03GRC90C2AA", 1, []float64{150}},
+		{"M03GRC90C2AA", 2, []float64{160}},
+		{"M03GRC90C2AA", 4, []float64{170}},
+		{"M43GRC90C1AA", 4, []float64{138, 143.5, 144.5, 151.5, 152.5, 158}},
+		{"M44GRC90C4AA", 4, []float64{472, 477.5, 478.5, 485.5, 486.5, 492}},
+		{"M44GRC90C5AA", 4, []float64{492, 497.5, 498.5, 505.5, 506.5, 512}},
+	} {
+		b := ModelByNumber(c.model).Band
+		for _, f := range c.mhz {
+			hz := int64(f*1e6 + 0.5)
+			if got := b.rxSelect(hz); got != c.sel {
+				t.Errorf("%s %.3f MHz: band select %d, RSS saved %d", c.model, f, got, c.sel)
+			}
 		}
 	}
 }
