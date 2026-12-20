@@ -12,3 +12,5 @@ MRSS/
 # Radio archives contain serial numbers: keep them out unless chosen on purpose.
 /archives/
 /mrss
+# Python bytecode from the VM scripts.
+__pycache__/
