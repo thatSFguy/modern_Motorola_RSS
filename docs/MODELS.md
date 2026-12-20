@@ -210,6 +210,61 @@ bytes 1–12 hold the same frequency and squelch fields (the P1225 training
 archive's TPL 107.2 Hz reads as on the M1225). Which bits of bytes 0, 13
 and 14 hold the P1225's and R1225's extra fields is not known.
 
+## P1225 settings (CONFIRMED, RSS 3.2 saves, 2026-12-20)
+
+One change per save of a P94ZPD90C2AA (LCD, 16 channels) and a
+P93ZRC90A2AA (LED, 2 channels), tools/rssvm/batch_p1225.py.
+
+Mode record (15 bytes, as on the M1225 otherwise):
+
+| Field | Where | Values |
+|---|---|---|
+| Battery Saver | byte 11 bits 4–5 | 0 Off, 1 Short, 2 Medium, 3 Long. The M1225's Local/Distance bit (0x10) is part of it: a portable has no Local/Distance |
+| VOX | byte 13 bit 0x20 | |
+| Channel Type Scan | receive word EE EE EE, transmit word FF FF FF | a Scan mode has no frequencies. RSS wants at least one Conventional mode |
+| Auto Power Adjust | not found | greyed on every P1225 tried |
+
+With Battery Saver on, RSS clears TX Inhibit on Busy (byte 12 bit 0x80) and
+greys it.
+
+Battery Options (F3), byte 0x59, and a threshold table:
+
+| Field | Where | Values |
+|---|---|---|
+| Battery Status Indicator | 0x59 bit 0x80 | |
+| Low Battery | 0x59 bits 0x40 (light), 0x08 (tone) | Off, Light, Tone, Lght/Tone |
+| Battery Type | 0x59 bits 4–5 | 0 NiCad, 1 FM NiCad, 2 NiMH, 3 FM NiMH |
+| Battery Offset | 0x59 bits 0–1 | 0.0, 0.05, 0.10, 0.15 V |
+
+Changing the Battery Type also writes bytes 0x52, 0x53, 0x55, 0x56 and
+0x58, the same on both portables:
+
+| Type | 0x52 | 0x53 | 0x55 | 0x56 | 0x58 |
+|---|---|---|---|---|---|
+| NiCad | 7A | 6D | 7E | 74 | 92 |
+| FM NiCad | 6D | 63 | 79 | 72 | 91 |
+| NiMH | 7B | 6E | 81 | 75 | 92 |
+| FM NiMH | 6E | 64 | 7C | 73 | 91 |
+
+(Motorola's LED training archives hold 80 6D 83 6D 93 for NiCad; RSS
+writes the row above when NiCad is chosen.) All in the header block: its
+check byte 0x6B is fixed as for Radio Wide.
+
+Radio Wide (F2) on a portable differs from the mobile's:
+
+- Option buttons A, B, C (0x3F–0x41) have their own list: Null/Opt Board
+  Button 0x00, Talkaround 0x09, Opt Board Disable 0x0E, Volume Set 0x04,
+  Mon/VolSet 0x83, Hi/Low Power 0x12, Tight/Loose Squelch 0x11, Nuisance
+  Delete 0x06, Scan/NuisDel (not found: RSS wants a scan list first), Mem
+  0x0D.
+- VOX SideVoice: 0x42 bit 0x01, set for Beep Side, clear for Voice Side
+  (on the mobile that bit is 24 channels).
+- Accessories: 0x46 bits 4–5, 0 Auto Sense, 1 Speaker Mic, 2 Headset Only
+  (on the mobile, 0x46 bit 0x20 is Handset).
+- Mobile Options (start-up power, display colour, channels, handset) are
+  greyed; the Auto Power Adjust threshold and timer too.
+- Advanced Options are the mobile's.
+
 ## Proof
 
 - `TestModelsMatchRSS` (MRSS_RSS_MODELS): RSS 3.2 saves, each one mode
