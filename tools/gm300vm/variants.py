@@ -1,12 +1,13 @@
 """Reverse mapping, the mode record. Write variants of the base plain image: one byte of the mode record
 (0x200-0x22e) changed, record checksum (0x202) refixed, then scrambled by
 mrss encrypt. Each goes in rss/E/NNN (VM must be stopped). Prints a map."""
-import glob, json, os, subprocess, sys
+import glob, json, os, shutil, subprocess, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 R = os.path.join(ROOT, 'archives', 'gm300vm', 'rss', 'E')
 MRSS = os.path.join(ROOT, 'mrss')
 subprocess.run([MRSS, 'decrypt', [g for g in glob.glob(os.path.join(R, '001', '*')) if not g.lower().endswith('.dbf')][0], os.path.join(R, '..', 'base.plain')], check=True)
 NAME = os.path.basename(glob.glob(os.path.join(R, '001', 'a*'))[0]).upper()  # RSS names files from the serial
+DBF = [os.path.basename(g) for g in glob.glob(os.path.join(R, '001', '*')) if g.lower().endswith('.dbf')][0]
 base = bytearray(open(os.path.join(R, '..', 'base.plain'), 'rb').read())
 known = {0x200, 0x201, 0x202} | set(range(0x204, 0x210))
 todo = []
@@ -26,6 +27,7 @@ for i, (off, v) in enumerate(todo):
     open(plain, 'wb').write(p)
     key = '0x%02x' % (1 + n % 255)
     subprocess.run([MRSS, 'encrypt', plain, os.path.join(d, NAME), key], check=True)
+    shutil.copy(os.path.join(R, '001', DBF), os.path.join(d, 'GM300.DBF'))  # RSS lists archives from it
     m[n] = [off, v]
 json.dump(m, open(os.path.join(R, '..', 'variants.json'), 'w'))
 print(len(todo), 'variants', start, '-', start + len(todo) - 1)
