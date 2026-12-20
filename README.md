@@ -24,7 +24,8 @@ CPS); mrss takes that software's place one family at a time.
 | Radios | Motorola software | Runs on | mrss |
 |---|---|---|---|
 | Radius **M1225** mobile, VHF (M43…) | Radius 1225 Series RSS (HVN9054): v3.1, v3.2, v4.0 (2005) | v3.2: Windows 98 (a VM); v4.0: Windows 3.1, 95, XP | **Supported** |
-| Radius M1225 UHF, **P1225** portable, **R1225** repeater | Radius 1225 Series RSS (the same) | as above | Not yet (mrss refuses their files). Same software, so the closest next step |
+| Radius M1225, other bands (M33…, M34…, M44…: low band, UHF) and the 4-channel E models | Radius 1225 Series RSS (the same) | as above | **Files: supported**, proven against RSS's saves. Radio read and write wait for a radio to test with |
+| Radius **P1225** portable, **R1225** repeater | Radius 1225 Series RSS (the same) | as above | Shown; frequencies decoded and proven. Editing waits on their own settings (Battery Options, repeater), radio read/write on a radio. See docs/MODELS.md |
 | Radius M1225LS, P1225LS (LTR trunking) | Radius 1225*LS RSS: v1.2 (1999) to v3.0 (2005) | Windows 3.1, 95, XP | Not planned |
 | Radius **GM300**, **M10**, **M120**, **M130** mobiles, **GR300** repeater | Radius GM300 RSS (1994) | MS-DOS (a DOS VM) | Archive files only: `mrss info`, `dump`, `decrypt`, `encrypt` (docs/gm300/ARCHIVE.md). Settings not decoded yet; it needs a tester with a radio |
 | **CDM750**, **CDM1250**, **CDM1550** mobiles (export names PRO3100/5100/7100), HT750/1250/1550 portables, EX500/EX600 | Professional Radio CPS (HVN9025): R01.00 (1998) to R06.12.09 (2016, the last) | Windows (32-bit; R06.12.05 also 64-bit) | Not started |
