@@ -78,6 +78,9 @@ func TestScanChannel(t *testing.T) {
 	if c.SetScanChannel(n-1) == nil {
 		t.Error("the last Conventional channel was made Scan")
 	}
+	if c.SetSquelch(0, Squelch{Type: "CSQ"}, Squelch{Type: "CSQ"}) == nil {
+		t.Error("squelch set on a Scan channel")
+	}
 	if err := c.SetFreq(0, 450_000_000, 450_000_000); err != nil {
 		t.Fatal(err)
 	}
@@ -86,6 +89,18 @@ func TestScanChannel(t *testing.T) {
 	}
 	if benchC(t).SetScanChannel(0) == nil {
 		t.Error("Scan channel accepted on a mobile")
+	}
+	img := benchImage(t)
+	img[0x0a], img[0x0b], img[0x0c] = 0x0e, 0x10, '2' // P93ZRC90A2AA: 2 channels
+	a, err := Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.SetScanChannel(0) == nil {
+		t.Error("Scan channel accepted on a 2-channel P1225")
+	}
+	if a.ScanAvailable() || a.SetScan(a.Scan()) == nil || a.SetAccessories(a.Accessories()) == nil {
+		t.Error("Scan screen or External Accessories offered on a portable")
 	}
 }
 

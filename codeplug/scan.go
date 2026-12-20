@@ -1,6 +1,7 @@
 package codeplug
 
 import (
+	"errors"
 	"fmt"
 	"math"
 )
@@ -83,12 +84,21 @@ func (c *Codeplug) Scan() Scan {
 
 // ScanAvailable reports whether RSS would open the Scan screen: only with
 // a scan button.
-func (c *Codeplug) ScanAvailable() bool { return c.RadioWide().ScanButton != "Null/Opt Board Button" }
+//
+// On a portable mrss does not offer it: there RSS ties scan to the
+// Scan/NuisDel option button, whose code is not known, and the Scan
+// screen's bytes have not been checked against a portable's RSS save.
+func (c *Codeplug) ScanAvailable() bool {
+	return c.Model.Product != Portable && c.RadioWide().ScanButton != "Null/Opt Board Button"
+}
 
 // SetScan writes the Scan screen, with RSS's rules: times in range, list
 // entries among the modes, and the priority channel taken off the list
 // whenever it is chosen.
 func (c *Codeplug) SetScan(s Scan) error {
+	if c.Model.Product == Portable {
+		return errors.New("the Scan screen has not been checked on a portable (P1225) yet; use RSS")
+	}
 	old := c.Scan()
 	n := len(c.Modes())
 	hang := ticks(s.HangTime)

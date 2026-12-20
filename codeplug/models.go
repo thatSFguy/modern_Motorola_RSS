@@ -152,7 +152,6 @@ func (m *Model) Radio() error {
 }
 
 const (
-	missingP = "the P1225's own Mode screen fields (Channel Type, VOX, Battery Saver, Auto Power Adjust) and its Battery Options (F3) screen are not decoded"
 	missingR = "the R1225's own Mode screen fields (per-mode time-out timer, two-character alias) and its repeater settings are not decoded"
 )
 
@@ -171,27 +170,27 @@ var models = []*Model{
 	{Code: [3]byte{0x11, 0x08, '1'}, Number: "M44DGC90E2AA", Label: "450 - 474 MHz", Power: "25-40", Band: bands[4], MaxModes: 4},
 	{Code: [3]byte{0x11, 0x09, '1'}, Number: "M34DGC90E2AA", Label: "450 - 474 MHz", Power: "10-25", Band: bands[4], MaxModes: 4},
 
-	{Code: [3]byte{0x0e, 0x01, '2'}, Number: "P94ZPC90A1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x02, '2'}, Number: "P93ZPC90A2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x03, '2'}, Number: "P94ZPC90A2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x04, '2'}, Number: "P94ZPC90A3AA", Label: "470 - 494 MHz", Power: "1-4", Band: bands[5], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x05, '2'}, Number: "P94ZPC90A4AA", Label: "490 - 514 MHz", Power: "1-4", Band: bands[6], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x10, '2'}, Number: "P93ZRC90A2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x11, '2'}, Number: "P94ZRC90A2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 2, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x06, '2'}, Number: "P94ZPC90C1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x07, '2'}, Number: "P93ZPC90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x08, '2'}, Number: "P94ZPC90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x09, '2'}, Number: "P94ZPC90C3AA", Label: "470 - 494 MHz", Power: "1-4", Band: bands[5], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x0a, '2'}, Number: "P94ZPC90C4AA", Label: "490 - 514 MHz", Power: "1-4", Band: bands[6], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x12, '2'}, Number: "P93ZRC90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0e, 0x13, '2'}, Number: "P94ZRC90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x0b, '2'}, Number: "P94ZPD90C1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x0c, '2'}, Number: "P93ZPD90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x0d, '2'}, Number: "P94ZPD90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x0e, '2'}, Number: "P94ZPD90C3AA", Label: "470 - 490 MHz", Power: "1-4", Band: bands[5], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x0f, '2'}, Number: "P94ZPD90C4AA", Label: "490 - 510 MHz", Power: "1-4", Band: bands[6], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x14, '2'}, Number: "P93ZRD90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16, Missing: missingP},
-	{Code: [3]byte{0x0d, 0x15, '2'}, Number: "P94ZRD90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16, Missing: missingP},
+	{Code: [3]byte{0x0e, 0x01, '2'}, Number: "P94ZPC90A1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x02, '2'}, Number: "P93ZPC90A2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x03, '2'}, Number: "P94ZPC90A2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x04, '2'}, Number: "P94ZPC90A3AA", Label: "470 - 494 MHz", Power: "1-4", Band: bands[5], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x05, '2'}, Number: "P94ZPC90A4AA", Label: "490 - 514 MHz", Power: "1-4", Band: bands[6], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x10, '2'}, Number: "P93ZRC90A2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x11, '2'}, Number: "P94ZRC90A2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 2},
+	{Code: [3]byte{0x0e, 0x06, '2'}, Number: "P94ZPC90C1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x07, '2'}, Number: "P93ZPC90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x08, '2'}, Number: "P94ZPC90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x09, '2'}, Number: "P94ZPC90C3AA", Label: "470 - 494 MHz", Power: "1-4", Band: bands[5], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x0a, '2'}, Number: "P94ZPC90C4AA", Label: "490 - 514 MHz", Power: "1-4", Band: bands[6], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x12, '2'}, Number: "P93ZRC90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16},
+	{Code: [3]byte{0x0e, 0x13, '2'}, Number: "P94ZRC90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x0b, '2'}, Number: "P94ZPD90C1AA", Label: "136 - 160 MHz", Power: "1-5", Band: bands[1], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x0c, '2'}, Number: "P93ZPD90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x0d, '2'}, Number: "P94ZPD90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x0e, '2'}, Number: "P94ZPD90C3AA", Label: "470 - 490 MHz", Power: "1-4", Band: bands[5], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x0f, '2'}, Number: "P94ZPD90C4AA", Label: "490 - 510 MHz", Power: "1-4", Band: bands[6], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x14, '2'}, Number: "P93ZRD90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16},
+	{Code: [3]byte{0x0d, 0x15, '2'}, Number: "P94ZRD90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16},
 
 	{Code: [3]byte{0x0f, 0x01, '3'}, Number: "M43GRC90C1AA", Label: "136 - 162 MHz", Power: "25-50", Band: bands[1], MaxModes: 16, IntNRX: true, Missing: missingR},
 	{Code: [3]byte{0x0f, 0x02, '3'}, Number: "M43GRC90C2AA", Label: "146 - 174 MHz", Power: "25-50", Band: bands[9], MaxModes: 16, IntNRX: true, Missing: missingR},

@@ -174,6 +174,9 @@ func (c *Codeplug) SetRadioWide(w RadioWide) error {
 		if b == was[i] {
 			continue
 		}
+		if portable && b == "Scan/NuisDel" {
+			return fmt.Errorf("option button %c: mrss does not know Scan/NuisDel's code yet; use RSS", 'A'+i)
+		}
 		if _, ok := codes[b]; !ok {
 			return fmt.Errorf("option button %c: %q is not a choice", 'A'+i, b)
 		}

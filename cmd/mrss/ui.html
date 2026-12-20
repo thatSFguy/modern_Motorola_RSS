@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mrss: Radius M1225</title>
 <style>
+  [hidden] { display: none !important; }
   :root {
     --bg: #f4f4f1; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #d8d8d2;
     --accent: #1f5fa8; --accent-ink: #ffffff; --changed: #b25e00; --bad: #b3261e; --good: #2e7d32;
@@ -100,7 +101,7 @@
 </head>
 <body>
 <header>
-  <h1>Radius M1225</h1>
+  <h1 id="product">Radius M1225</h1>
   <span class="info" id="info">No archive open</span>
   <span class="spacer"></span>
   <label><button type="button" id="openBtn" onclick="document.getElementById('file').click()">Open archive…</button>
@@ -127,6 +128,7 @@
     <button type="button" role="tab" id="tabBtnChannels" aria-controls="tabChannels" aria-selected="true">Channels <span class="dot" id="dotChannels" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnWide" aria-controls="tabWide" aria-selected="false" tabindex="-1">Radio wide <span class="dot" id="dotWide" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnAcc" aria-controls="tabAcc" aria-selected="false" tabindex="-1">Accessories <span class="dot" id="dotAcc" hidden title="changed">•</span></button>
+    <button type="button" role="tab" id="tabBtnBatt" aria-controls="tabBatt" aria-selected="false" tabindex="-1" hidden>Battery <span class="dot" id="dotBatt" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnPhone" aria-controls="tabPhone" aria-selected="false" tabindex="-1">Phone list <span class="dot" id="dotPhone" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnSig" aria-controls="tabSig" aria-selected="false" tabindex="-1">Signalling <span class="dot" id="dotSig" hidden title="changed">•</span></button>
     <button type="button" role="tab" id="tabBtnScan" aria-controls="tabScan" aria-selected="false" tabindex="-1">Scan <span class="dot" id="dotScan" hidden title="changed">•</span></button>
@@ -158,6 +160,13 @@
             <select id="copyTo"></select>
             <button type="button" id="copyMode">Copy this mode</button></div>
         </fieldset>
+        <fieldset id="ctBox" hidden>
+          <legend id="ctLegend">Channel type</legend>
+          <div class="row">
+            <label><input type="radio" name="ct" id="ctConv"> Conventional</label>
+            <label><input type="radio" name="ct" id="ctScan"> Scan</label>
+          </div>
+        </fieldset>
         <fieldset>
           <legend id="spacingLegend">Channel spacing</legend>
           <div class="row">
@@ -165,7 +174,7 @@
             <label><input type="radio" name="sp" id="wide"> 20/25/30 kHz</label>
           </div>
         </fieldset>
-        <div class="rxtx">
+        <div class="rxtx" id="rxtx">
           <fieldset>
             <legend>RX</legend>
             <div class="row"><label class="k" for="rx">Frequency</label><input type="text" class="freq" id="rx" inputmode="decimal"></div>
@@ -190,14 +199,18 @@
             <span class="k" id="powerLabel">Power</span>
             <label><input type="radio" name="pw" id="pHigh"> High</label>
             <label><input type="radio" name="pw" id="pLow"> Low</label>
-            <span class="k" id="ldLabel" style="margin-left:18px">Local/Distance</span>
+            <span id="ldBox"><span class="k" id="ldLabel" style="margin-left:18px">Local/Distance</span>
             <label><input type="radio" name="ld" id="ldLocal"> Local</label>
-            <label><input type="radio" name="ld" id="ldDist"> Distance</label>
+            <label><input type="radio" name="ld" id="ldDist"> Distance</label></span>
+          </div>
+          <div class="row" id="portRow" hidden>
+            <label id="voxLabel"><input type="checkbox" id="vox"> VOX</label>
+            <label class="k" for="saver" id="saverLabel" style="margin-left:18px">Battery saver</label> <select id="saver"></select>
           </div>
           <div class="row" id="phoneSysRow"><label class="k" for="phoneSys" id="phoneSysLabel">Phone Sys</label> <select id="phoneSys"></select></div>
           <p class="note" id="optNote"></p>
         </fieldset>
-        <p class="note">The radio is rated 150–174 MHz; frequencies must sit on a 2.5 or 6.25 kHz step.</p>
+        <p class="note" id="bandNote"></p>
         <div class="raw" id="raw"></div>
         <div class="actions" style="margin-top:12px">
           <button type="button" id="reset">Reset form</button>
@@ -216,7 +229,7 @@
           <div class="row"><label class="k rwk" for="wA">Option button A</label><select id="wA" data-k="buttonA" class="btn"></select></div>
           <div class="row"><label class="k rwk" for="wB">Option button B</label><select id="wB" data-k="buttonB" class="btn"></select></div>
           <div class="row"><label class="k rwk" for="wC">Option button C</label><select id="wC" data-k="buttonC" class="btn"></select></div>
-          <div class="row"><label class="k rwk" for="wScan">Scan button</label><select id="wScan" data-k="scanButton"></select></div>
+          <div class="row" id="scanBtnRow"><label class="k rwk" for="wScan">Scan button</label><select id="wScan" data-k="scanButton"></select></div>
           <div class="note">Only Null/Opt Board Button may be on two buttons. Talkaround adds a table of every mode's receive frequency, kept up to date when modes are retuned, as RSS does.</div>
         </fieldset>
         <fieldset>
@@ -234,7 +247,14 @@
             <label id="csqLabel"><input type="checkbox" id="wCSQ" data-k="talkaroundCSQ"> Talkaround CSQ</label>
             <label id="handsetLabel"><input type="checkbox" id="wHandset" data-k="handset"> Handset</label></div>
         </fieldset>
-        <fieldset>
+        <fieldset id="portBox" hidden>
+          <legend>Portable</legend>
+          <div class="row"><span class="k rwk" id="sideLabel">VOX sidevoice</span>
+            <label><input type="radio" name="voxBeep" value="0"> Voice side</label>
+            <label><input type="radio" name="voxBeep" value="1"> Beep side</label></div>
+          <div class="row"><label class="k rwk" for="wAcc">Accessories</label><select id="wAcc"></select></div>
+        </fieldset>
+        <fieldset id="mobileBox">
           <legend>Mobile</legend>
           <div class="row"><span class="k rwk" id="colorLabel">Display colour</span>
             <label><input type="radio" name="green" value="1"> Green</label>
@@ -283,6 +303,25 @@
         </fieldset>
         <div class="actions">
           <button type="button" id="acReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+  </section>
+  <section id="tabBatt" role="tabpanel" aria-labelledby="tabBtnBatt" hidden>
+    <div class="panel">
+      <form id="btForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px">Battery options <span class="note">(RSS F3, portables)</span></h2>
+        <fieldset>
+          <legend>Battery</legend>
+          <div class="row"><label id="btIndLabel"><input type="checkbox" id="btInd"> Battery status indicator</label></div>
+          <div class="row"><label class="k rwk" for="btType">Battery type</label><select id="btType"></select></div>
+          <div class="row"><label class="k rwk" for="btOffset">Battery offset (V)</label><select id="btOffset"></select></div>
+          <div class="row"><label class="k rwk" for="btLow">Low battery</label><select id="btLow"></select></div>
+          <p class="note">Changing the battery type also sets that type's charge thresholds, as RSS does.</p>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="btReset">Reset form</button>
           <button type="submit" class="primary">Apply</button>
         </div>
       </form>
@@ -421,6 +460,7 @@ function render() {
   for (const id of ["revert", "save", "download", "writeRadio"]) $(id).disabled = !open;
   if (!open) return;
   $("revert").disabled = !st.changed;
+  $("product").textContent = "Radius " + st.product; document.title = "mrss: Radius " + st.product;
   $("info").textContent = `${st.name} · serial ${st.serial} · ${st.model} · saved ${st.date}` + (st.comment ? ` · “${st.comment}”` : "");
   const ul = $("modes"); ul.textContent = "";
   st.modes.forEach((m, i) => {
@@ -444,10 +484,13 @@ function render() {
   $("modeCount").textContent = `${st.modes.length} of ${st.maxModes}`;
   $("addMode").disabled = st.modes.length >= st.maxModes;
   $("delMode").disabled = st.modes.length <= 1;
+  const port = st.portable;
+  $("tabBtnAcc").hidden = port; $("tabBtnBatt").hidden = !port; $("tabBtnScan").hidden = port;
+  const cur = TABS.find(t => $(t[0]).getAttribute("aria-selected") === "true");
+  if (cur && $(cur[0]).hidden) showTab("tabBtnChannels");
   fill();
   fillWide();
-  fillScan();
-  fillAcc();
+  if (!port) { fillScan(); fillAcc(); } else fillBatt();
   fillPhones(st.phones);
   fillSig();
   renderChanges();
@@ -461,6 +504,9 @@ function fill() {
   aliasNote();
   $("narrow").checked = m.narrow; $("wide").checked = !m.narrow;
   $("rx").value = m.rx; $("tx").value = m.tx;
+  $("bandNote").textContent = `The radio is rated ${st.ratedMHz[0]}–${st.ratedMHz[1]} MHz; mrss refuses a frequency its synthesizer cannot make.`;
+  $("ctBox").hidden = !st.channelType;
+  $("ctScan").checked = !!m.scan; $("ctConv").checked = !m.scan; scanShown();
   sqFill("rx", m.rxSq); sqFill("tx", m.txSq);
   const o = m.options;
   $("busy").checked = o.busyInhibit; $("xpand").checked = o.xpand; busyLabel();
@@ -469,6 +515,9 @@ function fill() {
   ps.value = m.phoneSys; $("phoneSysRow").hidden = !st.signalling.length && !m.phoneSys;
   $("pHigh").checked = o.powerHigh; $("pLow").checked = !o.powerHigh;
   $("ldLocal").checked = o.local; $("ldDist").checked = !o.local;
+  $("ldBox").hidden = st.portable; $("portRow").hidden = !st.portable;
+  if (st.portable) { $("vox").checked = o.vox; options($("saver"), st.choices.batterySavers, o.batterySaver); saverRule(); }
+  else $("busy").disabled = false;
   const pb = buttonsHave("Hi/Low Power"), lb = buttonsHave("Local/Distance");
   for (const id of ["pHigh", "pLow"]) $(id).disabled = pb;
   for (const id of ["ldLocal", "ldDist"]) $(id).disabled = lb;
@@ -509,7 +558,7 @@ function validFreq(v, blankOK) {
   v = v.trim();
   if (!v) return blankOK;
   const f = Number(v);
-  return isFinite(f) && f >= 136 && f <= 174;
+  return isFinite(f) && f >= st.freqMHz[0] && f <= st.freqMHz[1];
 }
 
 function choose(i) { if (i < 0 || i >= st.modes.length) return; sel = i; render(); $("modes").children[i].scrollIntoView({ block: "nearest" }); }
@@ -519,12 +568,13 @@ function renderChanges() {
   $("dotWide").hidden = !(st.wideChanges || []).length;
   $("dotScan").hidden = !(st.scanChanges || []).length;
   $("dotAcc").hidden = !(st.accChanges || []).length;
+  $("dotBatt").hidden = !(st.battChanges || []).length;
   $("dotPhone").hidden = !(st.phoneChanges || []).length;
   $("dotSig").hidden = !(st.sigChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.phoneChanges || []), ...(st.sigChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.battChanges || []), ...(st.phoneChanges || []), ...(st.sigChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -543,6 +593,9 @@ function renderChanges() {
     if (wo.powerHigh !== no.powerHigh) d.push(`power ${wo.powerHigh ? "high" : "low"} → ${no.powerHigh ? "high" : "low"}`);
     if (o.phoneSys !== m.phoneSys) d.push(`Phone Sys #${o.phoneSys} → #${m.phoneSys}`);
     if (wo.local !== no.local) d.push(`${wo.local ? "local" : "distance"} → ${no.local ? "local" : "distance"}`);
+    if (!!wo.vox !== !!no.vox) d.push(`VOX ${on(wo.vox)} → ${on(no.vox)}`);
+    if ((wo.batterySaver || "") !== (no.batterySaver || "")) d.push(`battery saver ${wo.batterySaver} → ${no.batterySaver}`);
+    if (o.rx && !m.rx && m.scan) d.push("now a Scan channel");
     lines.push(`Mode ${m.n}${m.wasN ? " (was " + m.wasN + ")" : ""} ${m.alias}: ${d.join("; ") || "other settings changed"}`);
   });
   box.hidden = false;
@@ -550,6 +603,17 @@ function renderChanges() {
   for (const l of lines) { const li = document.createElement("li"); li.textContent = l; box.querySelector("ul").appendChild(li); }
 }
 
+// A Scan channel has no frequencies or squelch (RSS's Channel Type Scan).
+function scanShown() {
+  const scan = $("ctScan").checked;
+  $("rxtx").hidden = scan; $("bandNote").hidden = scan;
+}
+// RSS turns TX inhibit on busy off, and greys it, while the battery saver is on.
+function saverRule() {
+  const on = $("saver").value !== st.choices.batterySavers[0];
+  if (on) $("busy").checked = false;
+  $("busy").disabled = on;
+}
 async function load(state, fresh) {
   st = state;
   if (fresh || !st.open || sel >= st.modes.length) sel = 0;
@@ -562,6 +626,8 @@ $("modes").addEventListener("keydown", e => {
   if (e.key === "Enter") { $("rx").focus(); e.preventDefault(); }
 });
 $("alias").onchange = aliasNote;
+$("saver").onchange = saverRule;
+for (const id of ["ctScan", "ctConv"]) $(id).onchange = scanShown;
 $("copy").onclick = () => { $("tx").value = $("rx").value; sqFill("tx", sqRead("rx")); splitNote(); };
 for (const d of ["rx", "tx"]) $(d + "SqType").onchange = () => { sqCodes(d); if (d === "rx") busyLabel(); };
 for (const id of ["rx", "tx"]) $(id).oninput = () => { $(id).classList.toggle("bad", !validFreq($(id).value, id === "tx")); splitNote(); };
@@ -569,19 +635,21 @@ $("reset").onclick = fill;
 
 $("form").onsubmit = async e => {
   e.preventDefault();
-  if (!validFreq($("rx").value, false) || !validFreq($("tx").value, true)) { say("Frequencies are in MHz, 136–174.", "err"); return; }
+  const scan = !$("ctBox").hidden && $("ctScan").checked;
+  if (!scan && (!validFreq($("rx").value, false) || !validFreq($("tx").value, true))) { say(`Frequencies are in MHz, ${st.freqMHz[0]}–${st.freqMHz[1]}.`, "err"); return; }
   const m = st.modes[sel];
   const av = $("alias").value;
   const body = { n: m.n, rx: $("rx").value, tx: $("tx").value, narrow: $("narrow").checked, aliasIndex: av === "new" ? m.aliasIndex : +av,
     rxSq: sqRead("rx"), txSq: sqRead("tx"),
-    options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: $("ldLocal").checked },
-    phoneSys: Number($("phoneSys").value) };
+    options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: !st.portable && $("ldLocal").checked },
+    phoneSys: Number($("phoneSys").value), scan };
+  if (st.portable) { body.options.vox = $("vox").checked; body.options.batterySaver = $("saver").value; }
   const name = $("aliasName").value.trim().toUpperCase();
   if (av === "new") {
     if (!name) { say("Type a name for the new alias.", "err"); return; }
     body.newAlias = name;
   } else if (body.aliasIndex >= 0 && name !== st.aliases[body.aliasIndex]) body.aliasName = name;
-  const low = [body.rx, body.tx].filter(v => v.trim() && +v < 150);
+  const low = scan ? [] : [body.rx, body.tx].filter(v => v.trim() && (+v < st.ratedMHz[0] || +v > st.ratedMHz[1]));
   try {
     await load(await post("/api/mode", body));
     say(`Mode ${m.n} updated. Save to write a new archive.` + (low.length ? ` Note: RSS calls ${low.join(", ")} MHz out of range for this radio.` : ""), low.length ? "warn" : "ok");
@@ -628,7 +696,11 @@ function radioVal(name) { const r = [...document.getElementsByName(name)].find(r
 function fillWide() {
   const w = st.wide, c = st.choices;
   options($("wA"), c.buttons, w.buttonA); options($("wB"), c.buttons, w.buttonB); options($("wC"), c.buttons, w.buttonC);
-  options($("wScan"), c.scan, w.scanButton); options($("wBoard"), c.board, w.boardType);
+  if (!w.portable) options($("wScan"), c.scan, w.scanButton);
+  options($("wBoard"), c.board, w.boardType);
+  $("portBox").hidden = !w.portable; $("mobileBox").hidden = !!w.portable;
+  $("scanBtnRow").hidden = !!w.portable; $("startRow").hidden = !!w.portable; $("handsetLabel").hidden = !!w.portable;
+  if (w.portable) { radio("voxBeep", w.voxBeep ? 1 : 0); options($("wAcc"), c.accessories, w.accessories); }
   radio("andStd", w.andStd ? 1 : 0); radio("startHigh", w.startHigh ? 1 : 0);
   radio("green", w.green ? 1 : 0); radio("channels", w.channels); radio("monitor", w.monitor ? 1 : 0);
   $("tot").value = w.tot; $("wRekey").checked = w.totRekey; $("wCSQ").checked = w.talkaroundCSQ; $("wHandset").checked = w.handset;
@@ -666,6 +738,9 @@ $("rwForm").onsubmit = async e => {
     green: radioVal("green") === "1", channels: Number(radioVal("channels")), monitor: radioVal("monitor") === "1",
     moois2: $("wProto").value === "1", boardType: $("wBoard").value,
   };
+  if (st.wide.portable) // the mobile options stay as they are; RSS greys them
+    Object.assign(body, { portable: true, scanButton: st.wide.scanButton, startHigh: st.wide.startHigh, handset: st.wide.handset,
+      green: st.wide.green, channels: st.wide.channels, voxBeep: radioVal("voxBeep") === "1", accessories: $("wAcc").value });
   try {
     await load(await post("/api/radiowide", body));
     say("Radio wide updated. Save, or Write to radio.", "ok");
@@ -937,8 +1012,22 @@ $("copyMode").onclick = () => {
   modeOp({ op: "copy", n: from, to }, () => `Mode ${from} copied onto mode ${to}.`);
 };
 
+// ---- Battery options (RSS F3, portables) ----
+function fillBatt() {
+  const b = st.battery, c = st.choices;
+  $("btInd").checked = b.statusIndicator;
+  options($("btType"), c.batteryTypes, b.type); options($("btOffset"), c.batteryOffsets, b.offset); options($("btLow"), c.lowBattery, b.lowBattery);
+}
+$("btReset").onclick = () => fillBatt();
+$("btForm").onsubmit = async e => {
+  e.preventDefault();
+  const body = { statusIndicator: $("btInd").checked, type: $("btType").value, offset: $("btOffset").value, lowBattery: $("btLow").value };
+  try { await load(await post("/api/battery", body)); say("Battery options updated. Save to write a new archive.", "ok"); }
+  catch (err) { say(err.message, "err"); }
+};
+
 // ---- Tabs: Channels and Radio wide ----
-const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnPhone", "tabPhone"], ["tabBtnSig", "tabSig"], ["tabBtnScan", "tabScan"]];
+const TABS = [["tabBtnChannels", "tabChannels"], ["tabBtnWide", "tabWide"], ["tabBtnAcc", "tabAcc"], ["tabBtnBatt", "tabBatt"], ["tabBtnPhone", "tabPhone"], ["tabBtnSig", "tabSig"], ["tabBtnScan", "tabScan"]];
 function showTab(btnId, focus) {
   for (const [b, p] of TABS) {
     const on = b === btnId;
@@ -951,11 +1040,11 @@ function showTab(btnId, focus) {
 for (const [b] of TABS) {
   $(b).onclick = () => showTab(b);
   $(b).addEventListener("keydown", e => {
-    const i = TABS.findIndex(t => t[0] === b);
-    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    const shown = TABS.filter(t => !$(t[0]).hidden), i = shown.findIndex(t => t[0] === b);
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: shown.length - 1 }[e.key];
     if (j === undefined) return;
     e.preventDefault();
-    showTab(TABS[(j + TABS.length) % TABS.length][0], true);
+    showTab(shown[(j + shown.length) % shown.length][0], true);
   });
 }
 
@@ -986,7 +1075,7 @@ const INFO = [
   ["label[for=alias]", ["The name the radio's display shows for this mode, up to 8 characters, picked from a shared alias table; or the mode number (RSS: Display Default). New alias… adds a name.",
     "The box beside it renames the chosen alias, so every mode using it changes too. An alias no mode shows any more leaves the table, as in RSS."]],
   ["#spacingLegend", ["12.5 kHz is narrowband; 20/25/30 kHz is wideband. Match the other radios on the channel: with a mismatch you sound too loud and distorted to them, or they sound too quiet to you."]],
-  ["label[for=rx]", ["The frequency the radio listens on, in MHz. This radio is rated 150–174 MHz; mrss says so if the radio's synthesizer cannot make a frequency."]],
+  ["label[for=rx]", ["The frequency the radio listens on, in MHz. mrss says so if the radio's synthesizer cannot make a frequency, and warns outside the band the radio is rated for."]],
   ["label[for=tx]", ["The frequency the radio transmits on, in MHz. The same as RX for simplex (radio to radio); different for a repeater, which listens on one frequency and retransmits on another. Leave it empty for receive only."]],
   ["#copy", ["Copy the RX frequency to TX, making the mode simplex."]],
   ["#txSqLabel", ["What the radio sends with its signal so other radios' tone squelch opens: nothing (CSQ), a TPL tone, or a DPL code. INV.DPL is the same code sent inverted, for systems that expect it."]],
@@ -1069,6 +1158,7 @@ if (location.hash === "#wide") showTab("tabBtnWide");
 else if (location.hash === "#channels") showTab("tabBtnChannels");
 else if (location.hash === "#scan") showTab("tabBtnScan");
 else if (location.hash === "#accessories") showTab("tabBtnAcc");
+else if (location.hash === "#battery") showTab("tabBtnBatt");
 else if (location.hash === "#phones") showTab("tabBtnPhone");
 else if (location.hash === "#signalling") showTab("tabBtnSig");
 else if (TABS.some(t => t[0] === localStorage.getItem("mrss.tab"))) showTab(localStorage.getItem("mrss.tab"));

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -36,13 +37,12 @@ const usage = `usage:
   mrss copy ARCHIVE OUT FROM TO       overwrite mode TO with mode FROM
   mrss display ARCHIVE OUT MODE NAME|number   show an alias (new names are added) or the mode number
   mrss squelch ARCHIVE OUT MODE RX [TX]   RX/TX: csq, tpl:67.0, dpl:023 or inv:023; no TX = as RX
-  mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit / busy lockout), xpand, high (power), local
-  mrss squelch ARCHIVE OUT MODE RX [TX]   csq, tpl:100.0, dpl:023 or inv:023 (TX defaults to RX)
   mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit on busy / busy lockout),
-                                     xpand, high (power), local
-  mrss squelch ARCHIVE OUT MODE RX [TX]   csq, tpl:100.0, dpl:023 or inv:023 (TX defaults to RX)
-  mrss options ARCHIVE OUT MODE KEY=on|off...   busy (TX inhibit on busy / busy lockout),
-                                     xpand, high (power), local
+                                     xpand, high (power), local; a P1225: vox=on saver=Off|Short|Medium|Long
+                                     (instead of local)
+  mrss scanchannel ARCHIVE OUT MODE   P1225: make a mode a Scan channel (mrss set makes it Conventional)
+  mrss battery ARCHIVE OUT KEY=VALUE...   P1225 Battery Options: indicator=on type=NiMH offset=0.05
+                                     low=Off|Light|Tone|Lght/Tone
   mrss scan ARCHIVE OUT KEY=VALUE...   the Scan screen: list=1,3,5|all|none talkback=on
                                      activetone=on priority=none|single|dual prio=MODE
                                      priotone=on hang=SECONDS sample=SECONDS
@@ -62,7 +62,9 @@ const usage = `usage:
   mrss tot ARCHIVE OUT SECONDS        set the transmit time-out timer (0-255 s)
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
-                                     csq handset color channels powerup protocol board)
+                                     csq handset color channels powerup protocol board;
+                                     a P1225 has sidevoice and accessories instead of
+                                     scan startup handset color channels)
   mrss read [-v] [-model M] [-untested] PORT OUT   read a radio into a new RSS archive (read only;
                                      a model not yet tried on a radio needs -untested)
   mrss ui [-addr 127.0.0.1:8225] [-open=false] [-sim] [ARCHIVE]   edit in a browser (opened for you), modelled on RSS
@@ -122,6 +124,10 @@ func main() {
 		err = squelchCmd(args)
 	case "options":
 		err = optionsCmd(args)
+	case "scanchannel":
+		err = scanChannelCmd(args)
+	case "battery":
+		err = batteryCmd(args)
 	case "add", "delete", "copy", "display":
 		err = modeOp(os.Args[1], args)
 	case "radiowide":
@@ -266,9 +272,16 @@ func show(args []string) error {
 		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
 	}
 	fmt.Println()
-	fmt.Println("External Accessories (F4):")
-	for _, l := range accText(c) {
-		fmt.Println("  " + l)
+	if b, err := c.Battery(); err == nil {
+		fmt.Println("Battery Options (F3):")
+		for _, f := range b.Fields() {
+			fmt.Printf("  %-26s %-12s (%s)\n", f.Label, f.Value, f.Key)
+		}
+	} else {
+		fmt.Println("External Accessories (F4):")
+		for _, l := range accText(c) {
+			fmt.Println("  " + l)
+		}
 	}
 	fmt.Println()
 	fmt.Println("Phone List (F7):")
@@ -282,7 +295,13 @@ func show(args []string) error {
 	}
 	fmt.Println()
 	fmt.Println("Scan (F8):")
+	if c.Model.Product == codeplug.Portable {
+		fmt.Println("  (not shown: not yet checked on a portable)")
+	}
 	for _, l := range scanText(c) {
+		if c.Model.Product == codeplug.Portable {
+			break
+		}
 		fmt.Println("  " + l)
 	}
 	fmt.Println()
@@ -295,6 +314,11 @@ func show(args []string) error {
 		name := m.Alias
 		if m.AliasIndex < 0 {
 			name = "(number)"
+		}
+		if m.Scan {
+			fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, "scan", "-", "", "", "",
+				strings.Join(optionWords(m), " "))
+			continue
 		}
 		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, mhz(m.RX), mhz(m.TX), sp,
 			m.RXSq, m.TXSq, strings.Join(optionWords(m), " "))
@@ -543,7 +567,11 @@ func setWide(w *codeplug.RadioWide, k, v string) error {
 	switch k {
 	case "a", "b", "c":
 		var b string
-		if b, err = choose(v, codeplug.Buttons...); err == nil {
+		list := codeplug.Buttons
+		if w.Portable {
+			list = codeplug.PortableButtons
+		}
+		if b, err = choose(v, list...); err == nil {
 			*map[string]*string{"a": &w.ButtonA, "b": &w.ButtonB, "c": &w.ButtonC}[k] = b
 		}
 	case "scan":
@@ -573,7 +601,17 @@ func setWide(w *codeplug.RadioWide, k, v string) error {
 		}
 	case "board":
 		w.BoardType, err = choose(v, codeplug.BoardTypes...)
+	case "sidevoice":
+		w.VoxBeep, err = is("Beep Side", "Voice Side")
+		if err != nil {
+			w.VoxBeep, err = is("beep", "voice")
+		}
+	case "accessories":
+		w.Accessories, err = choose(v, codeplug.PortableAccessories...)
 	default:
+		if w.Portable {
+			return fmt.Errorf("unknown key %q: a b c unmute tot rekey csq sidevoice accessories powerup protocol board", k)
+		}
 		return fmt.Errorf("unknown key %q: a b c scan unmute startup tot rekey csq handset color channels powerup protocol board", k)
 	}
 	if err != nil {
@@ -631,8 +669,15 @@ func modeOp(op string, args []string) error {
 
 // optionWords lists a mode's options for show and the write preview.
 func optionWords(m codeplug.Mode) []string {
-	w := []string{map[bool]string{true: "high", false: "low"}[m.PowerHigh],
-		map[bool]string{true: "local", false: "distance"}[m.Local]}
+	w := []string{map[bool]string{true: "high", false: "low"}[m.PowerHigh]}
+	if m.BatterySaver != "" { // a portable
+		w = append(w, "saver-"+strings.ToLower(m.BatterySaver))
+		if m.VOX {
+			w = append(w, "vox")
+		}
+	} else {
+		w = append(w, map[bool]string{true: "local", false: "distance"}[m.Local])
+	}
 	if m.BusyInhibit {
 		if m.RXSq.Type == "CSQ" {
 			w = append(w, "tx-inhibit-on-busy")
@@ -708,6 +753,12 @@ func optionsCmd(args []string) error {
 		o := ms[i].ModeOptions
 		for _, kv := range args[3:] {
 			k, v, _ := strings.Cut(strings.ToLower(kv), "=")
+			if k == "saver" {
+				if o.BatterySaver, err = choose(v, codeplug.BatterySavers...); err != nil {
+					return fmt.Errorf("saver: %w", err)
+				}
+				continue
+			}
 			on := v == "on" || v == "yes" || v == "true" || v == "1"
 			if !on && v != "off" && v != "no" && v != "false" && v != "0" {
 				return fmt.Errorf("%q: give on or off", kv)
@@ -721,12 +772,17 @@ func optionsCmd(args []string) error {
 				o.PowerHigh = on
 			case "local":
 				o.Local = on
+			case "vox":
+				o.VOX = on
 			default:
-				return fmt.Errorf("%q: options are busy, xpand, high and local", kv)
+				return fmt.Errorf("%q: options are busy, xpand, high and local (a P1225: vox and saver instead of local)", kv)
 			}
 		}
 		if err := c.SetOptions(i, o); err != nil {
 			return err
+		}
+		if o.BusyInhibit && !c.Modes()[i].BusyInhibit {
+			fmt.Println("note: busy is off: RSS turns it off when the battery saver is on")
 		}
 		fmt.Printf("mode %d: %s\n", i+1, strings.Join(optionWords(c.Modes()[i]), " "))
 		return nil
@@ -1143,16 +1199,17 @@ func phoneSysCmd(args []string) error {
 // settingsDoc is mrss settings' output: what another program (a Plexport
 // node checking the radio it drives) needs, with stable JSON names.
 type settingsDoc struct {
-	Serial      string               `json:"serial"`
-	Model       string               `json:"model"`
-	Saved       string               `json:"saved"`
-	TOT         int                  `json:"tot_s"` // transmit time-out, seconds; 0 = none
-	Accessories codeplug.Accessories `json:"accessories"`
-	Modes       []settingsMode       `json:"modes"`
-	Wide        codeplug.RadioWide   `json:"radio_wide"`
-	Scan        codeplug.Scan        `json:"scan"`
-	Phones      []codeplug.Phone     `json:"phones"`
-	Signalling  []codeplug.DTMF      `json:"signalling"`
+	Serial      string                `json:"serial"`
+	Model       string                `json:"model"`
+	Saved       string                `json:"saved"`
+	TOT         int                   `json:"tot_s"`                 // transmit time-out, seconds; 0 = none
+	Accessories *codeplug.Accessories `json:"accessories,omitempty"` // not on a portable
+	Battery     *codeplug.Battery     `json:"battery,omitempty"`     // a portable's Battery Options
+	Modes       []settingsMode        `json:"modes"`
+	Wide        codeplug.RadioWide    `json:"radio_wide"`
+	Scan        codeplug.Scan         `json:"scan"`
+	Phones      []codeplug.Phone      `json:"phones"`
+	Signalling  []codeplug.DTMF       `json:"signalling"`
 }
 
 type settingsMode struct {
@@ -1183,8 +1240,14 @@ func settingsJSON(args []string, w io.Writer) error {
 		return err
 	}
 	in := a.Info()
-	d := settingsDoc{Serial: a.Serial(), Model: in.Model, Saved: in.Date, TOT: c.TOT(), Accessories: c.Accessories(),
+	d := settingsDoc{Serial: a.Serial(), Model: in.Model, Saved: in.Date, TOT: c.TOT(),
 		Wide: c.RadioWide(), Scan: c.Scan(), Phones: c.Phones(), Signalling: c.Signalling(), Modes: []settingsMode{}}
+	if b, err := c.Battery(); err == nil {
+		d.Battery = &b
+	} else {
+		acc := c.Accessories()
+		d.Accessories = &acc
+	}
 	if d.Phones == nil {
 		d.Phones = []codeplug.Phone{}
 	}
@@ -1198,4 +1261,79 @@ func settingsJSON(args []string, w io.Writer) error {
 	e := json.NewEncoder(w)
 	e.SetIndent("", "  ")
 	return e.Encode(d)
+}
+
+func scanChannelCmd(args []string) error {
+	if len(args) != 3 {
+		return errors.New("scanchannel ARCHIVE OUT MODE")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, ms []codeplug.Mode) error {
+		i, err := pick(ms, args[2])
+		if err != nil {
+			return err
+		}
+		if err := c.SetScanChannel(i); err != nil {
+			return err
+		}
+		fmt.Printf("mode %d: Scan channel (no frequencies; mrss set makes it Conventional)\n", i+1)
+		return nil
+	})
+}
+
+func batteryCmd(args []string) error {
+	if len(args) < 3 {
+		return errors.New("battery ARCHIVE OUT KEY=VALUE...")
+	}
+	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		old, err := c.Battery()
+		if err != nil {
+			return err
+		}
+		b := old
+		for _, kv := range args[2:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("%q: give KEY=VALUE", kv)
+			}
+			switch strings.ToLower(k) {
+			case "indicator":
+				var on string
+				on, err = choose(v, "on", "off")
+				b.StatusIndicator = on == "on"
+			case "type":
+				b.Type, err = choose(v, codeplug.BatteryTypes...)
+			case "offset":
+				// 0.1 is 0.10: by value, not by the start of the text.
+				f, perr := strconv.ParseFloat(strings.TrimSuffix(strings.ToLower(v), "v"), 64)
+				i := int(math.Round(f / 0.05))
+				if perr != nil || i < 0 || i >= len(codeplug.BatteryOffsets) || math.Abs(f-float64(i)*0.05) > 1e-9 {
+					err = fmt.Errorf("%q: one of %s V", v, strings.Join(codeplug.BatteryOffsets, ", "))
+				} else {
+					b.Offset = codeplug.BatteryOffsets[i]
+				}
+			case "low":
+				b.LowBattery, err = choose(v, codeplug.LowBatteries...)
+			default:
+				return fmt.Errorf("unknown key %q: indicator type offset low", k)
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", k, err)
+			}
+		}
+		if err := c.SetBattery(b); err != nil {
+			return err
+		}
+		nf, of := b.Fields(), old.Fields()
+		changed := false
+		for i := range nf {
+			if nf[i].Value != of[i].Value {
+				fmt.Printf("%s: %s -> %s\n", nf[i].Label, of[i].Value, nf[i].Value)
+				changed = true
+			}
+		}
+		if !changed {
+			fmt.Println("no change")
+		}
+		return nil
+	})
 }

@@ -195,6 +195,9 @@ func (c *Codeplug) SetScanChannel(i int) error {
 	if c.Model.Product != Portable {
 		return errors.New("Channel Type Scan is a portable (P1225) setting")
 	}
+	if c.Model.MaxModes == 2 {
+		return errors.New("the 2-channel P1225 models have no Channel Type (RSS does not offer it)")
+	}
 	conv := 0
 	for _, m := range c.Modes() {
 		if !m.Scan && m.Index != i {

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +80,7 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/modeop", s.modeOp)
 	mux.HandleFunc("POST /api/scan", s.setScan)
 	mux.HandleFunc("POST /api/accessories", s.setAcc)
+	mux.HandleFunc("POST /api/battery", s.setBattery)
 	mux.HandleFunc("POST /api/phones", s.setPhones)
 	mux.HandleFunc("POST /api/signalling", s.setSignalling)
 	mux.HandleFunc("GET /api/ports", s.ports)
@@ -150,6 +152,7 @@ type modeJSON struct {
 	TXSq       codeplug.Squelch     `json:"txSq"`
 	Options    codeplug.ModeOptions `json:"options"`
 	PhoneSys   int                  `json:"phoneSys"`
+	Scan       bool                 `json:"scan,omitempty"` // a P1225 Scan channel
 	Raw        string               `json:"raw"`
 	Changed    bool                 `json:"changed"`
 	Was        *wasJSON             `json:"was,omitempty"`   // as opened, when changed
@@ -176,7 +179,7 @@ type stateJSON struct {
 	Model   string     `json:"model,omitempty"`
 	Date    string     `json:"date,omitempty"`
 	Comment string     `json:"comment,omitempty"`
-	Aliases []string   `json:"aliases,omitempty"`
+	Aliases []string   `json:"aliases"`
 	Modes   []modeJSON `json:"modes,omitempty"`
 	Changed bool       `json:"changed"`
 	TOT     int        `json:"tot"`
@@ -197,6 +200,13 @@ type stateJSON struct {
 	Select       int                   `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
 	MaxModes     int                   `json:"maxModes"`
 	Wide         *codeplug.RadioWide   `json:"wide,omitempty"`
+	Portable     bool                  `json:"portable"`
+	Product      string                `json:"product,omitempty"` // M1225, P1225
+	FreqMHz      [2]float64            `json:"freqMHz"`           // what mrss accepts
+	RatedMHz     [2]float64            `json:"ratedMHz"`          // the band RSS enforces; outside it RSS warns
+	ChannelType  bool                  `json:"channelType"`       // the Mode screen offers Channel Type (16-channel P1225)
+	Battery      *codeplug.Battery     `json:"battery,omitempty"` // a portable's Battery Options (F3)
+	BattChanges  []string              `json:"battChanges,omitempty"`
 	WideChanges  []string              `json:"wideChanges,omitempty"` // since opened
 	Choices      map[string][]string   `json:"choices,omitempty"`
 }
@@ -213,10 +223,36 @@ func (s *session) state() stateJSON {
 	in := s.a.Info()
 	st := stateJSON{Open: true, Name: s.name, Dir: s.dir, Serial: s.a.Serial(), Model: in.Model,
 		Date: in.Date, Comment: in.Comment, Aliases: c.Aliases(), Changed: s.a.Codeplug != o.Codeplug, TOT: c.TOT(), WasTOT: oc.TOT()}
+	if st.Aliases == nil {
+		st.Aliases = []string{} // the page lists them: an archive may have none
+	}
+	st.Product = c.Model.Product.String()
 	wide := c.RadioWide()
 	st.MaxModes = wide.Channels
-	acc := c.Accessories()
-	st.Acc, st.AccChanges = &acc, codeplug.AccChanges(oc.Accessories(), acc)
+	if c.Model.MaxModes > 0 {
+		st.MaxModes = c.Model.MaxModes
+	}
+	band := c.Model.Band
+	st.RatedMHz = [2]float64{float64(band.Lo) / 1e6, float64(band.Hi) / 1e6}
+	st.FreqMHz = st.RatedMHz
+	if c.Model.Product == codeplug.Mobile && !band.UHF {
+		st.FreqMHz = [2]float64{codeplug.MinHz / 1e6, codeplug.MaxHz / 1e6}
+	}
+	buttons := codeplug.Buttons
+	if b, err := c.Battery(); err == nil {
+		ob, _ := oc.Battery()
+		st.Portable, st.ChannelType, st.Battery = true, c.Model.MaxModes != 2, &b
+		for i, f := range b.Fields() {
+			if was := ob.Fields()[i]; was.Value != f.Value {
+				st.BattChanges = append(st.BattChanges, fmt.Sprintf("%s: %s -> %s", f.Label, was.Value, f.Value))
+			}
+		}
+		// Scan/NuisDel's code is not known: offered only when already set.
+		buttons = slices.DeleteFunc(slices.Clone(codeplug.PortableButtons), func(b string) bool { return b == "Scan/NuisDel" })
+	} else {
+		acc := c.Accessories()
+		st.Acc, st.AccChanges = &acc, codeplug.AccChanges(oc.Accessories(), acc)
+	}
 	st.Phones, st.PhoneChanges, st.MaxPhones = c.Phones(), codeplug.PhoneChanges(oc, c), codeplug.MaxPhones
 	st.Signalling, st.SigChanges = c.Signalling(), codeplug.SignallingChanges(oc.Signalling(), c.Signalling())
 	if st.Signalling == nil {
@@ -228,7 +264,9 @@ func (s *session) state() stateJSON {
 	scan := c.Scan()
 	st.Scan, st.ScanChanges, st.ScanOK = &scan, codeplug.ScanChanges(oc.Scan(), scan), c.ScanAvailable()
 	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
-	st.Choices = map[string][]string{"buttons": codeplug.Buttons, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes,
+	st.Choices = map[string][]string{"buttons": buttons, "accessories": codeplug.PortableAccessories,
+		"batterySavers": codeplug.BatterySavers, "batteryTypes": codeplug.BatteryTypes,
+		"batteryOffsets": codeplug.BatteryOffsets, "lowBattery": codeplug.LowBatteries, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes,
 		"squelch": codeplug.SquelchTypes, "priority": codeplug.PriorityTypes, "phoneShows": codeplug.PhoneShows,
 		"accTypes": codeplug.AccTypes, "outFns": codeplug.OutputFunctions, "inFns": codeplug.InputFunctions, "tpl": tplNames, "dpl": codeplug.DPL}
 	ms := c.Modes()
@@ -246,7 +284,7 @@ func (s *session) state() stateJSON {
 	for i, m := range ms {
 		mj := modeJSON{N: i + 1, AliasIndex: m.AliasIndex, Alias: m.Alias,
 			RX: freqText(m.RX), TX: freqText(m.TX), Narrow: m.Narrow, RXSq: m.RXSq, TXSq: m.TXSq,
-			Options: m.ModeOptions, PhoneSys: m.PhoneSys(), Raw: fmt.Sprintf("% x", m.Raw)}
+			Options: m.ModeOptions, PhoneSys: m.PhoneSys(), Scan: m.Scan, Raw: fmt.Sprintf("% x", m.Raw)}
 		if from[i] < 0 || from[i] >= len(om) {
 			mj.Changed, mj.Added = true, true
 		} else {
@@ -325,6 +363,7 @@ type modeEdit struct {
 	TXSq       *codeplug.Squelch     `json:"txSq"`
 	Options    *codeplug.ModeOptions `json:"options"`
 	PhoneSys   *int                  `json:"phoneSys"`
+	Scan       bool                  `json:"scan"` // make it a P1225 Scan channel; false with RX makes it Conventional
 }
 
 var tplNames = func() []string {
@@ -360,19 +399,27 @@ func (s *session) editMode(w http.ResponseWriter, r *http.Request) {
 		if i < 0 || i >= len(ms) {
 			return fmt.Errorf("mode %d: there are %d", e.N, len(ms))
 		}
-		rx, err := parseMHz(e.RX)
-		if err != nil {
-			return fmt.Errorf("RX: %w", err)
-		}
-		var tx int64
-		if strings.TrimSpace(e.TX) != "" {
-			if tx, err = parseMHz(e.TX); err != nil {
-				return fmt.Errorf("TX: %w", err)
+		if e.Scan {
+			if !ms[i].Scan {
+				if err := c.SetScanChannel(i); err != nil {
+					return err
+				}
 			}
-		}
-		if rx != ms[i].RX || tx != ms[i].TX {
-			if err := c.SetFreq(i, rx, tx); err != nil {
-				return err
+		} else {
+			rx, err := parseMHz(e.RX)
+			if err != nil {
+				return fmt.Errorf("RX: %w", err)
+			}
+			var tx int64
+			if strings.TrimSpace(e.TX) != "" {
+				if tx, err = parseMHz(e.TX); err != nil {
+					return fmt.Errorf("TX: %w", err)
+				}
+			}
+			if rx != ms[i].RX || tx != ms[i].TX {
+				if err := c.SetFreq(i, rx, tx); err != nil {
+					return err
+				}
 			}
 		}
 		if e.Narrow != ms[i].Narrow {
@@ -380,7 +427,7 @@ func (s *session) editMode(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if e.RXSq != nil && e.TXSq != nil && (*e.RXSq != ms[i].RXSq || *e.TXSq != ms[i].TXSq) {
+		if !e.Scan && e.RXSq != nil && e.TXSq != nil && (*e.RXSq != ms[i].RXSq || *e.TXSq != ms[i].TXSq) {
 			if err := c.SetSquelch(i, *e.RXSq, *e.TXSq); err != nil {
 				return err
 			}

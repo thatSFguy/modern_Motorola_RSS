@@ -1,6 +1,7 @@
 package codeplug
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -117,6 +118,9 @@ func (c *Codeplug) Accessories() Accessories {
 // marks the setup custom, as RSS does; choosing another type loads that
 // type's preset pins (AccPresets).
 func (c *Codeplug) SetAccessories(a Accessories) error {
+	if c.Model.Product == Portable {
+		return errors.New("a portable (P1225) has no External Accessories screen (RSS greys it)")
+	}
 	old := c.Accessories()
 	code := c.img[accType] &^ accCustom // kept, even one not understood
 	if a.Type != old.Type {

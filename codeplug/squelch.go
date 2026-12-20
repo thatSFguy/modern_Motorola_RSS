@@ -143,6 +143,9 @@ func (c *Codeplug) SetSquelch(i int, rx, tx Squelch) error {
 	if i < 0 || i >= b.Count {
 		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
 	}
+	if c.Modes()[i].Scan {
+		return fmt.Errorf("mode %d is a Scan channel: it has no squelch (give it frequencies first)", i+1)
+	}
 	rw, err := rx.word(496800)
 	if err != nil {
 		return fmt.Errorf("RX: %w", err)

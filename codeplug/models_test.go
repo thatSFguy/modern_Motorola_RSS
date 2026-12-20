@@ -36,10 +36,12 @@ func TestModelTable(t *testing.T) {
 	if m == nil || m.Editable() != nil || m.Radio() != nil {
 		t.Fatal("the M43 must stay editable and radio-tested")
 	}
-	for _, n := range []string{"P94ZPD90C2AA", "M44GRC90C2AA"} {
-		if err := codeplug.ModelByNumber(n).Editable(); err == nil {
-			t.Errorf("%s: editable, but its own fields are not decoded", n)
-		}
+	if err := codeplug.ModelByNumber("M44GRC90C2AA").Editable(); err == nil {
+		t.Error("R1225 editable, but its own fields are not decoded")
+	}
+	// P1225 files are edited; the radio is not, until tried on one.
+	if p := codeplug.ModelByNumber("P94ZPD90C2AA"); p.Editable() != nil || p.Radio() == nil {
+		t.Errorf("P1225: editable %v, radio %v", p.Editable(), p.Radio())
 	}
 	if err := codeplug.ModelByNumber("M44DGC90J2AA").Radio(); err == nil || !strings.Contains(err.Error(), "not been tried") {
 		t.Errorf("UHF M1225 radio access: %v", err)

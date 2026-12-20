@@ -19,11 +19,11 @@ is about files; nothing has been read from or written to such a radio.
 |---|---|---|---|
 | M1225 VHF M43DGC90J2AA | yes | yes | yes (tested on a radio) |
 | M1225, other bands and the 4-channel E models (M33…, M34…, M44…) | yes | yes | refused (`read -untested` saves a read for a first test; so are model bytes mrss does not know, with `-model`) |
-| P1225 (P93…, P94…) | yes, with a note | refused: its own Mode fields and Battery Options are not decoded | refused |
+| P1225 (P93…, P94…) | yes | yes, except the Scan screen and the Scan/NuisDel button (not checked); no External Accessories, as in RSS | refused |
 | R1225 (M43GRC…, M44GRC…, M03/M04GRC…) | yes, with a note | refused: its own Mode fields and repeater settings are not decoded | refused |
 
-`mrss show` on a P1225 or R1225 prints the frequencies (right: confirmed
-below) and the rest of the codeplug read as an M1225's, which may be wrong.
+`mrss show` on an R1225 prints the frequencies (right: confirmed below)
+and the rest of the codeplug read as an M1225's, which may be wrong.
 
 ## How RSS tells the models apart (CONFIRMED)
 
@@ -207,8 +207,8 @@ frequencies on the R1225.
 
 The mode record is 15 bytes on all of them (blocks parse the same), and
 bytes 1–12 hold the same frequency and squelch fields (the P1225 training
-archive's TPL 107.2 Hz reads as on the M1225). Which bits of bytes 0, 13
-and 14 hold the P1225's and R1225's extra fields is not known.
+archive's TPL 107.2 Hz reads as on the M1225). The P1225's are found
+(below); where the R1225's extra fields sit is not known.
 
 ## P1225 settings (CONFIRMED, RSS 3.2 saves, 2026-12-20)
 
@@ -255,7 +255,8 @@ Radio Wide (F2) on a portable differs from the mobile's:
 - Option buttons A, B, C (0x3F–0x41) have their own list: Null/Opt Board
   Button 0x00, Talkaround 0x09, Opt Board Disable 0x0E, Volume Set 0x04,
   Mon/VolSet 0x83, Hi/Low Power 0x12, Tight/Loose Squelch 0x11, Nuisance
-  Delete 0x06, Scan/NuisDel (not found: RSS wants a scan list first), Mem
+  Delete 0x06, Scan/NuisDel (not found: RSS wants two Conventional modes
+  first, and the save in the VM did not take; to do), Mem
   0x0D.
 - VOX SideVoice: 0x42 bit 0x01, set for Beep Side, clear for Voice Side
   (on the mobile that bit is 24 channels).
@@ -264,6 +265,17 @@ Radio Wide (F2) on a portable differs from the mobile's:
 - Mobile Options (start-up power, display colour, channels, handset) are
   greyed; the Auto Power Adjust threshold and timer too.
 - Advanced Options are the mobile's.
+
+
+mrss uses all of these (codeplug: Battery, SetScanChannel, ModeOptions'
+VOX and BatterySaver, RadioWide's portable fields; `mrss options`,
+`battery`, `scanchannel`, `radiowide`, and the UI). TestP1225MatchesRSS
+replays 33 of the saves and gets RSS's codeplug byte for byte
+(MRSS_RSS_MODELS). Not done on a portable: the Scan (F8) screen (RSS ties
+it to the Scan/NuisDel button; its bytes are unchecked), the Scan/NuisDel
+code, Auto Power Adjust. RSS greys External Accessories (F4) on a
+portable, so mrss refuses it there; on the R1225 it is Battery Options
+(F3) that RSS greys.
 
 ## Proof
 
