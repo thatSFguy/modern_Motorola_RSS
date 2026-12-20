@@ -99,6 +99,20 @@ def main_menu():
     wait('MAIN MENU', 5)
 
 
+def run_rss():
+    """At the D:\\> prompt: start RSS and stop at its main menu."""
+    typ('gm300'); keys('ret')
+    wait('Press Any Key To Continue'); time.sleep(1); keys('spc')
+    wait('MAIN MENU'); time.sleep(1)
+
+
+def restart_rss():
+    """Quit RSS to DOS and start it again (it runs out of memory)."""
+    main_menu(); keys('f10'); wait('Exit to DOS'); time.sleep(1)
+    keys('f10'); wait(r'D:\\>'); time.sleep(1)
+    run_rss()
+
+
 def path(p):
     """In an Archive Path field: overwrite it with P."""
     typ(p); keys(*['delete'] * 12, delay=0.1); keys('ret')
