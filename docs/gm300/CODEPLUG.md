@@ -48,6 +48,19 @@ RSS ran out of DOS memory after about 40 get/save cycles in one session
 Examples: 465.275 = 0x30f9, 462.5625 = 0xa595, 450.000 = 0x250a,
 470.000 = 0x34aa. The offsets may differ per band or model: unchecked.
 
+### Open question: 6.25 kHz frequencies and byte +0x0c
+
+Setting Rx to 465.2625 or 465.2875 (Tx 465.275) also changed +0x0c from
+0x35 to 0x65 (bits 4 and 6). Rx 462.5625, 462.5875 and 467.5625, and Tx on
+6.25 kHz steps, did not. Until the rule is known, mrss refuses
+frequencies that are only on the 6.25 kHz step.
+
+## Code
+
+`gm300/mode.go` decodes and sets the confirmed fields. `MRSS_GM300_ORACLE=
+archives/gm300-oracle go test ./gm300` applies each change to RSS's base
+save and must match the file RSS saved, byte for byte (key aside).
+
 ## Elsewhere
 
 - 0x12-0x87: a block whose bytes sum to 0 in every file; holds what look
