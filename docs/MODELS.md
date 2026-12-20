@@ -18,7 +18,7 @@ is about files; nothing has been read from or written to such a radio.
 | Model | Files: show | Files: edit | Radio read/write |
 |---|---|---|---|
 | M1225 VHF M43DGC90J2AA | yes | yes | yes (tested on a radio) |
-| M1225, other bands and the 4-channel E models (M33…, M34…, M44…) | yes | yes | refused (`read -untested` saves a read for a first test) |
+| M1225, other bands and the 4-channel E models (M33…, M34…, M44…) | yes | yes | refused (`read -untested` saves a read for a first test; so are model bytes mrss does not know, with `-model`) |
 | P1225 (P93…, P94…) | yes, with a note | refused: its own Mode fields and Battery Options are not decoded | refused |
 | R1225 (M43GRC…, M44GRC…, M03/M04GRC…) | yes, with a note | refused: its own Mode fields and repeater settings are not decoded | refused |
 
@@ -224,7 +224,9 @@ and 14 hold the P1225's and R1225's extra fields is not known.
 - `TestReadRefusesUntested`, `TestWriteRefusesUntested`,
   `TestUIRefusesUntested` (cmd/mrss, the radio simulator): `mrss read`,
   `mrss write` and the UI refuse a model not tried on a radio, before
-  writing anything; `read -untested` saves the read.
+  writing anything; `read -untested` saves the read. `TestReadRefusesUnknown`:
+  model bytes mrss does not know are refused the same way (`read -untested
+  -model M` saves them; the UI has no override).
 - `TestUHFSynth`: a synthetic UHF M1225 with FRS/GMRS channel 1; RSS
   stored 82 64 91 for a 462.5625 MHz receive frequency.
 

@@ -63,7 +63,8 @@ const usage = `usage:
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
                                      csq handset color channels powerup protocol board)
-  mrss read [-v] [-model M] [-untested] PORT OUT   read a radio into a new RSS archive (read only)
+  mrss read [-v] [-model M] [-untested] PORT OUT   read a radio into a new RSS archive (read only;
+                                     a model not yet tried on a radio needs -untested)
   mrss ui [-addr 127.0.0.1:8225] [-open=false] [-sim] [ARCHIVE]   edit in a browser (opened for you), modelled on RSS
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain archive (700 bytes; GM300 family: 2560)

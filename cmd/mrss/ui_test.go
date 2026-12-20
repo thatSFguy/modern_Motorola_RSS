@@ -17,13 +17,15 @@ import (
 	"github.com/thatSFguy/modern_Motorola_RSS/radio"
 )
 
-// testArchive builds a one-mode archive: alias TEST on 151.94 MHz.
+// testArchive builds a one-mode archive of an M43DGC90J2AA (the model
+// tried on a radio), alias TEST on 151.94 MHz.
 func testArchive(t *testing.T) []byte {
 	t.Helper()
 	var a archive.Archive
 	copy(a.Trailer[:], "JKAS01M43DGC90J2AADec 18 2026TEST\x00")
 	cp := a.Codeplug[:]
 	copy(cp, "TESTSERIAL")
+	cp[0x0a], cp[0x0b], cp[0x0c] = 0x0c, 0x02, '1'
 	rx, err := codeplug.EncodeSynth(151_940_000 + codeplug.IF)
 	if err != nil {
 		t.Fatal(err)

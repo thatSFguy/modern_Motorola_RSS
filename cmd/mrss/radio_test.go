@@ -46,15 +46,13 @@ func simImage(t *testing.T, sim *radio.Sim) [radio.CodeplugSize]byte {
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// testedArchive is testArchive with the model bytes of the M43DGC90J2AA,
-// the model read and written on a radio.
+// testedArchive is testArchive decoded: an M43DGC90J2AA.
 func testedArchive(t *testing.T) *archive.Archive {
 	t.Helper()
 	a, err := archive.Decode(testArchive(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Codeplug[0x0a], a.Codeplug[0x0b], a.Codeplug[0x0c] = 0x0c, 0x02, '1'
 	return a
 }
 
@@ -103,6 +101,36 @@ func TestReadRefusesUntested(t *testing.T) {
 	a, err := archive.Decode(b)
 	if err != nil || a.Codeplug[0x0b] != 0x0a {
 		t.Errorf("read -untested saved %v, model byte %#02x", err, a.Codeplug[0x0b])
+	}
+}
+
+// TestReadRefusesUnknown: model bytes mrss does not know are a model
+// nobody has tried, so the read is refused too; -untested with -model
+// saves it.
+func TestReadRefusesUnknown(t *testing.T) {
+	dir := t.TempDir()
+	a := testedArchive(t)
+	a.Codeplug[0x0a], a.Codeplug[0x0b], a.Codeplug[0x0c] = 0x0c, 0x7f, '1'
+	useSim(t, radio.NewSim(a.Codeplug))
+
+	out := filepath.Join(dir, "MREAD")
+	err := readRadio([]string{"-model", "M43DGC90J2AA", "sim", out})
+	if err == nil || !strings.Contains(err.Error(), "has not read this model from a radio") {
+		t.Fatalf("read of unknown model bytes: %v", err)
+	}
+	if exists(out) || !exists(out+".bin") {
+		t.Errorf("archive saved %v, raw kept %v", exists(out), exists(out+".bin"))
+	}
+	out = filepath.Join(dir, "MREAD2")
+	if err := readRadio([]string{"-untested", "-model", "M43DGC90J2AA", "sim", out}); err != nil || !exists(out) {
+		t.Errorf("read -untested -model: %v", err)
+	}
+
+	// The UI has no override: it refuses.
+	s := &session{dir: t.TempDir(), sim: radio.NewSim(a.Codeplug)}
+	do(t, uiMux(s), "POST", "/api/radio/read", `{"port":"simulator"}`)
+	if st, msg := waitState(t, s); st != "error" || !strings.Contains(msg, "has not read this model") {
+		t.Errorf("UI read of unknown model bytes: %s %q", st, msg)
 	}
 }
 

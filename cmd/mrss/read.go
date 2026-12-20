@@ -47,10 +47,10 @@ func readRadio(args []string) error {
 	if err != nil {
 		return err
 	}
-	if m, err := codeplug.ModelOf(img.Codeplug[:]); err == nil && !*untested {
-		if err := m.Radio(); err != nil {
+	if !*untested {
+		if err := readAllowed(img.Codeplug[:]); err != nil {
 			os.WriteFile(out+".bin", img.Codeplug[:], 0o644)
-			return fmt.Errorf("%v (raw image saved as %s.bin; -untested saves it as an archive)", err, out)
+			return fmt.Errorf("%v (raw image saved as %s.bin; -untested saves it as an archive, with -model if mrss does not know the model)", err, out)
 		}
 	}
 	a, err := newArchive(&img.Codeplug, *model)
@@ -92,6 +92,17 @@ func newArchive(cp *[radio.CodeplugSize]byte, model string) (*archive.Archive, e
 	t.WriteByte(0)
 	copy(a.Trailer[:], t.Bytes())
 	return a, nil
+}
+
+// readAllowed reports whether a read of this codeplug may be saved as an
+// archive without -untested: only models mrss has read from a radio
+// before. Model bytes mrss does not know are a model nobody has tried.
+func readAllowed(cp []byte) error {
+	m, err := codeplug.ModelOf(cp)
+	if err != nil {
+		return fmt.Errorf("%v: mrss has not read this model from a radio before", err)
+	}
+	return m.Radio()
 }
 
 // openPort opens the radio's serial port; tests swap in the simulator.
