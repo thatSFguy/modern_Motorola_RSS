@@ -12,16 +12,31 @@ codeplug identically except for the random key byte (CONFIRMED, two saves).
 
 ## Records
 
-From 0x200 the codeplug looks like a chain of records, each starting with
-its length. Only the first is confirmed so far.
+From 0x200 the codeplug is a chain of records, each with a checksum at +2
+that makes the record's bytes sum to 0 (CONFIRMED for the first: RSS
+rejects a file whose other records were changed without their own
+checksum, "Error Number 58 ... Radio Code Plug Error"). Spans, from the
+zero sums in both samples (INFERRED except A):
 
-### Mode 1 record: 0x200-0x22e (47 bytes)
+| Record | Span (base sample) | Bytes 0-1 | Notes |
+|---|---|---|---|
+| A | 0x200-0x214 (21 bytes) | 2f 01 | Mode 1 (CONFIRMED) |
+| B | 0x215-0x22e | 5a 01 | ? |
+| C | 0x22f-0x23b | 10 43 | ? |
+| D | 0x23c-0x256 | 30 02 | two repeated 12-byte entries; missing in the other sample |
+| E | 0x257-0x26c | 50 06 | identical in both samples |
+
+After the last record: 0xff in the samples (RSS fills it with its own
+copyright text when it saves; meaningless).
+
+### Mode 1 record (A): 0x200-0x214
 
 | Offset | What | |
 |---|---|---|
-| +0x00 | Record length, 0x2f | INFERRED (it also checks out as the checksum span) |
+| +0x00 | 0x2f: not a length; changing it is not yet tried | |
 | +0x01 | 0x01: the mode number? | INFERRED |
-| +0x02 | Checksum: the record's 47 bytes sum to 0 mod 256 | CONFIRMED (every save) |
+| +0x02 | Checksum: the record's 21 bytes sum to 0 mod 256 | CONFIRMED (every save) |
+| +0x03 | Name: the number shown as the mode's name, decimal | CONFIRMED (reverse mapping) |
 | +0x04-05 | Rx frequency word, big-endian (below) | CONFIRMED, 16 frequencies |
 | +0x06-07 | Tx frequency word, same encoding | CONFIRMED, 6 frequencies |
 | +0x08-09 | Rx squelch code word, big-endian; TPL: round(486000 / Hz); 0 for CSQ and for a DPL with no code | CONFIRMED, 7 tones (97.4-192.8 Hz); formula INFERRED |
@@ -29,6 +44,9 @@ its length. Only the first is confirmed so far.
 | +0x0c | Squelch flags: bit 0 Tx coded, bit 2 Rx coded (0x35 TPL/TPL, 0x34 Tx CSQ, 0x30 both CSQ) | CONFIRMED |
 | +0x0d | Options: 0x04 Busy Channel Lockout on, 0x01 Local (vs DX). Bit 0x08 set by RSS for Rx TPL 179.9 and 97.4 Hz but not 192.8, 186.2, 173.8, 162.2, 136.5: meaning unknown | CONFIRMED |
 | +0x0f | Time-out timer, seconds (0 = off?) | CONFIRMED (60, 30, 0) |
+| +0x10 | Rx Signalling System number (1 = the one system defined; others show 00/NONE) | CONFIRMED (reverse mapping) |
+| +0x11 | Tx Signalling System number, the same | CONFIRMED (reverse mapping) |
+| +0x12-14 | not shown on the Mode screen (0 in both samples) | |
 
 Squelch types cycle TPL, CSQ, INV.DPL, DPL with the arrow keys. Changing
 Rx Squelch Type changes Tx Squelch Type to match: an RSS rule (CONFIRMED).

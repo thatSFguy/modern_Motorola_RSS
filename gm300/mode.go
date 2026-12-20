@@ -11,7 +11,8 @@ import (
 const (
 	mode1At = 0x200
 
-	mLen    = 0x00 // record length (0x2f)
+	modeSize = 21 // the record's checksum covers 0x200-0x214
+
 	mSum    = 0x02 // record checksum: the record's bytes sum to 0
 	mName   = 0x03 // the number shown as the mode's Name
 	mRx     = 0x04 // Rx frequency word, big-endian
@@ -33,13 +34,9 @@ type Mode struct{ b []byte }
 
 // Mode1 is the first mode's record.
 func (a *Archive) Mode1() (Mode, error) {
-	n := int(a.Image[mode1At+mLen])
-	if n < 0x10 || mode1At+n > Size {
-		return Mode{}, fmt.Errorf("mode record length %#x is not one mrss knows", n)
-	}
-	m := Mode{a.Image[mode1At : mode1At+n]}
+	m := Mode{a.Image[mode1At : mode1At+modeSize]}
 	if !m.sumOK() {
-		return Mode{}, fmt.Errorf("mode record checksum is wrong: damaged archive")
+		return Mode{}, fmt.Errorf("mode record checksum is wrong: damaged archive, or a layout mrss does not know")
 	}
 	return m, nil
 }
