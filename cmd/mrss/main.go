@@ -149,9 +149,18 @@ func load(p string) (*archive.Archive, error) {
 	}
 	a, err := archive.Decode(b)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", p, err)
+		return nil, fmt.Errorf("%s: %w", p, notYet(b, err))
 	}
 	return a, nil
+}
+
+// notYet replaces a decode error with the file's family, when it is one
+// mrss recognises but does not support yet.
+func notYet(b []byte, err error) error {
+	if f := archive.Identify(b); f != "" {
+		return fmt.Errorf("this is %s, which mrss does not support yet (see the README's radio table)", f)
+	}
+	return err
 }
 
 func info(args []string) error {

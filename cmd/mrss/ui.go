@@ -126,7 +126,7 @@ func localOnly(h http.Handler) http.Handler {
 func (s *session) open(name string, b []byte) error {
 	a, err := archive.Decode(b)
 	if err != nil {
-		return err
+		return notYet(b, err)
 	}
 	if err := vhf(a); err != nil {
 		return err
