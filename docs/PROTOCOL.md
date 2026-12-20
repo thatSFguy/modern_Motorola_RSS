@@ -67,7 +67,28 @@ RSS reads the radio first (as above), then:
 - What RSS does if a write frame is not acked; the capture has none.
 - How RSS's own check of the result works, if any: it did not read the
   codeplug back after writing. Read it back yourself (`mrss read`).
-- Whether other models (UHF M1225, P1225, R1225) read and write the
-  same way: untried. mrss refuses them on the cable until a capture of RSS
-  shows it (MODELS.md). The archive's model number now comes from RSS's
-  model table, keyed by codeplug bytes 0x0A–0x0C (MODELS.md).
+- What a real P1225, R1225 or UHF M1225 answers: none has been on the
+  cable. Against a simulated radio (below) RSS treats them all as the M43,
+  but the simulator answers 0xCB at 0x103F for every model and accepts
+  every frame; a real radio may differ. mrss refuses these models on the
+  cable until one is read (MODELS.md). The archive's model number comes
+  from RSS's model table, keyed by codeplug bytes 0x0A–0x0C (MODELS.md).
+
+## Other models, against a simulated radio (2026-12-20)
+
+RSS 3.2 in the VM, its COM2 wired to mrss's radio simulator
+(tools/simbridge, tools/rssvm/README.md), read and then programmed a
+simulated radio loaded with each of these codeplugs: M43DGC90J2AA (the
+baseline, matching the real capture above exactly), M44DGC90J2AA,
+M33DGC90J1AA, M44DGC90J5AA, M34DGC90E2AA, M44DGC90E2AA, P94ZPD90C2AA,
+P93ZRC90A2AA, P94ZPC90C2AA, M44GRC90C2AA and M43GRC90C2AA: every codeplug
+kind (0x0C, 0x11, 0x0D, 0x0E, 0x0F) and VHF, UHF and 490–514 MHz bands.
+
+For every one RSS sent the M43's commands, in the same order, at the
+same addresses and lengths: the read above (0x2D8C, 0x103F, then
+0x2D80–0x2FFF in 48-byte reads), the "verifying radio" reads, and the
+write of 0x2DBA–0x2FFF in 16-byte frames. It wrote back exactly the
+codeplug it had read. RSS named the product from byte 0x2D8C (status bar
+"Radius P1225" for the portables). Before writing a P1225 training
+archive it warned that Phone Repertoire had no phone system; answered
+No, it wrote the codeplug unchanged.

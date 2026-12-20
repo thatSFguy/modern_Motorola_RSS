@@ -16,3 +16,28 @@ Nothing of Motorola's is here. Set up once, in the gitignored archives/vm:
 
 Then `tools/rssvm/boot.sh &`, wait about 90 s, `python3 -I tools/rssvm/vm.py "start()"`.
 Keep the saved archives in archives/rss-oracle, not /tmp: a reboot loses them.
+
+## RSS against a simulated radio
+
+RSS talks to the radio on COM2. Boot with COM2 on a socket:
+
+    tools/rssvm/boot.sh -chardev socket,id=c2,path=archives/vm/com2.sock,server=on,wait=off \
+      -serial null -serial chardev:c2 &
+
+The VM's Windows has no COM ports under QEMU (it was installed on 86Box,
+whose BIOS listed them): RSS then says "Computer Communication Port is not
+active". Once per boot, run Add New Hardware (`control sysdm.cpl,Add New
+Hardware` from Start > Run), answer that the device is not in the list and
+let Windows search; it finds both Communications Ports. Skip every file it
+asks for from the Windows 98 CD, and let it restart. The disk is a
+snapshot, so this lasts until QEMU exits.
+
+Then load a codeplug into the simulated radio and let RSS read and program
+it (logs in archives/simcap):
+
+    tools/rssvm/simradio.sh NAME ARCHIVE      # one model, by hand: Ctrl+R, Ctrl+P
+    python3 -I tools/rssvm/simbatch.py NAME=ARCHIVE ...   # several, unattended
+    python3 -I tools/rssvm/simsummary.py BASE.log NAME.log ...
+
+Results: docs/PROTOCOL.md, "Other models, against a simulated radio".
+Nothing reaches a real radio: COM2 is only the socket.

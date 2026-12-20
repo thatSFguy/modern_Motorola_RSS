@@ -232,11 +232,13 @@ and 14 hold the P1225's and R1225's extra fields is not known.
 
 ## What a radio must show (before mrss reads or writes these models)
 
-- Read: does RSS read a P1225/R1225/UHF M1225 the same way (0x2D80–0x2FFF,
-  same commands, same 0x103F byte)? Capture RSS reading one, then
-  `mrss read -untested` must match RSS's archive byte for byte.
-- Write: which ranges RSS writes for each model (the M43's is 0x2DBA–0x2FFF;
-  the P1225 and R1225 may differ), and whether the same "verifying radio"
-  checks run. Capture an RSS write first; mrss refuses until then.
+- Read: RSS sends every model the M43's commands (PROTOCOL.md, against a
+  simulated radio, 2026-12-20). Still to see on a real radio: what it
+  answers at 0x103F, and that `mrss read -untested` matches RSS's read of
+  it byte for byte.
+- Write: against the simulator RSS writes 0x2DBA–0x2FFF for every model,
+  after the same "verifying radio" reads, as for the M43. Still to see:
+  that a real radio of each kind accepts the write and reads back the
+  same; mrss refuses until then.
 - The repeater's byte 13 edges, and the P1225's and R1225's own Mode fields, by
   the one-change-per-save method.
