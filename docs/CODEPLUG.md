@@ -73,7 +73,7 @@ fills freed bytes with 0xFF; the header check at 0x6B is redone.
 | 4–6 | Transmit synthesizer word | Same |
 | 7–8 | RX squelch code, big-endian. TPL: round(496800 / tone). DPL: the code's octal value (754 → 0x01EC). 0 for CSQ | RSS saves, below |
 | 9–10 | TX squelch code: TPL round(165600 / tone); DPL as RX | RSS saves |
-| 11 | 0x80 power High, 0x40 X-Pand, 0x10 Local (clear: Distance), 0x08 set with RX TPL. Bits 0–1 follow the frequency (not decoded) | RSS saves |
+| 11 | 0x80 power High, 0x40 X-Pand, 0x10 Local (clear: Distance), 0x08 set with RX TPL of 67.0–114.8, 179.9, 203.5, 206.5, 225.7, 229.1, 250.3 or 254.1 Hz, clear with the others (a save per tone on the R1225, 20 tones on the M1225; meaning unknown). Bits 0–1 follow the frequency (not decoded) | RSS saves |
 | 12 | Squelch types. RX: TPL 0x04, DPL 0x28, INV.DPL 0x0C. TX: TPL 0x01, DPL 0x02, INV.DPL 0x13. 0x80 TX inhibit on busy (RSS calls it Busy Channel LockOut when RX has TPL or DPL). 0x40 seen on one split mode, not decoded | RSS saves |
 | 13 | **0x08 = 12.5 kHz channel spacing** | Confirmed in RSS, see below |
 | 14 | 0 | |

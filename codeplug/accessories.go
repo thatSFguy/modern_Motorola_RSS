@@ -118,6 +118,9 @@ func (c *Codeplug) Accessories() Accessories {
 // marks the setup custom, as RSS does; choosing another type loads that
 // type's preset pins (AccPresets).
 func (c *Codeplug) SetAccessories(a Accessories) error {
+	if err := c.notOnRepeater("External Accessories"); err != nil {
+		return err
+	}
 	if c.Model.Product == Portable {
 		return errors.New("a portable (P1225) has no External Accessories screen (RSS greys it)")
 	}

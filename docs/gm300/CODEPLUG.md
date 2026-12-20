@@ -46,7 +46,7 @@ copyright text when it saves; meaningless).
 | +0x08-09 | Rx squelch code word, big-endian; TPL: round(486000 / Hz); 0 for CSQ and for a DPL with no code | CONFIRMED, 7 tones (97.4-192.8 Hz); formula INFERRED |
 | +0x0a-0b | Tx squelch code word; TPL: round(243000 / Hz) | CONFIRMED, same tones |
 | +0x0c | Squelch flags: bit 0 Tx coded, bit 2 Rx coded (0x35 TPL/TPL, 0x34 Tx CSQ, 0x30 both CSQ) | CONFIRMED |
-| +0x0d | Options: 0x04 Busy Channel Lockout on, 0x01 Local (vs DX). Bit 0x08 set by RSS for Rx TPL 179.9 and 97.4 Hz but not 192.8, 186.2, 173.8, 162.2, 136.5: meaning unknown | CONFIRMED |
+| +0x0d | Options: 0x04 Busy Channel Lockout on, 0x01 Local (vs DX). Bit 0x08 set by RSS for Rx TPL 179.9 and 97.4 Hz but not 192.8, 186.2, 173.8, 162.2, 136.5: meaning unknown. The 1225 RSS sets its byte 11 bit 0x08 for exactly these tones, from a save of every tone (docs/CODEPLUG.md), so the GM300 likely uses the same table (INFERRED) | CONFIRMED |
 | +0x0f | Time-out timer, seconds (0 = off?) | CONFIRMED (60, 30, 0) |
 | +0x10 | Rx Signalling System number (1 = the one system defined; others show 00/NONE) | CONFIRMED (reverse mapping) |
 | +0x11 | Tx Signalling System number, the same | CONFIRMED (reverse mapping) |

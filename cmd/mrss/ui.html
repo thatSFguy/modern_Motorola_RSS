@@ -149,7 +149,7 @@
           <strong id="title">Mode</strong>
           <span class="ro" id="split"></span>
         </div>
-        <fieldset>
+        <fieldset id="displayBox">
           <legend>Display</legend>
           <div class="row"><label class="k" for="alias">Alias</label>
             <select id="alias"></select>
@@ -192,7 +192,7 @@
         <fieldset>
           <legend>Options</legend>
           <div class="row">
-            <label><input type="checkbox" id="busy"> <span id="busyLabel">TX inhibit on busy</span></label>
+            <label id="busyBox"><input type="checkbox" id="busy"> <span id="busyLabel">TX inhibit on busy</span></label>
             <label><input type="checkbox" id="xpand"> <span id="xpandLabel">X-Pand</span></label>
           </div>
           <div class="row">
@@ -202,6 +202,10 @@
             <span id="ldBox"><span class="k" id="ldLabel" style="margin-left:18px">Local/Distance</span>
             <label><input type="radio" name="ld" id="ldLocal"> Local</label>
             <label><input type="radio" name="ld" id="ldDist"> Distance</label></span>
+          </div>
+          <div class="row" id="rptRow" hidden>
+            <label class="k" for="rptAlias">Alias</label> <input type="text" id="rptAlias" maxlength="2" size="3" inputmode="numeric">
+            <label class="k" for="rptTot" style="margin-left:18px">Time out timer (s)</label> <input type="text" class="num" id="rptTot" inputmode="numeric">
           </div>
           <div class="row" id="portRow" hidden>
             <label id="voxLabel"><input type="checkbox" id="vox"> VOX</label>
@@ -221,7 +225,60 @@
   </div>
   </section>
   <section id="tabWide" role="tabpanel" aria-labelledby="tabBtnWide" hidden>
-    <div class="panel">
+    <div class="panel" id="rptPanel" hidden>
+      <form id="rpForm" autocomplete="off">
+        <h2 style="font-size:15px;margin:0 0 10px">Radio wide <span class="note">(RSS F2, R1225 repeater: General Options)</span></h2>
+        <fieldset>
+          <legend>Operation</legend>
+          <div class="row"><label class="k rwk" for="rpOp">Operation mode</label><select id="rpOp"></select></div>
+          <div class="row"><span class="k rwk">Power-up mode</span>
+            <label><input type="radio" name="rpMon" value="0"> Standard</label>
+            <label><input type="radio" name="rpMon" value="1"> Monitor</label></div>
+          <div class="row"><span class="k rwk">Unmute/mute type</span>
+            <label><input type="radio" name="rpAnd" value="0"> AND/OR</label>
+            <label><input type="radio" name="rpAnd" value="1"> AND/STD</label></div>
+          <div class="row"><span class="k rwk">Repeater audio mode</span>
+            <label><input type="radio" name="rpFlat" value="0"> EIA</label>
+            <label><input type="radio" name="rpFlat" value="1"> Flat</label></div>
+          <div class="row"><label class="k rwk" for="rpHang">Repeater hang time</label><select id="rpHang"></select> <span class="note">seconds</span></div>
+          <p class="note" id="rpBaseNote">Base-Station sets the accessory power-up delay to 0; leaving it sets 0.15 s, as RSS does.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Enable option</legend>
+          <div class="row"><label><input type="checkbox" id="rpHandset"> Handset enable</label>
+            <label><input type="checkbox" id="rpCWID"> CWID signalling</label>
+            <label><input type="checkbox" id="rpCourtesy"> Courtesy over beep</label></div>
+          <div class="row"><label><input type="checkbox" id="rpOnHook"> Permanent on-hook</label>
+            <label><input type="checkbox" id="rpMute"> Internal speaker mute</label>
+            <label><input type="checkbox" id="rpDPL"> Flat TX DPL polarity</label></div>
+        </fieldset>
+        <fieldset id="cwBox" hidden>
+          <legend>CWID signalling</legend>
+          <div class="row"><label class="k rwk" for="cwText">CWID</label><input type="text" id="cwText" maxlength="12" size="13"> <span class="note">up to 12 of A–Z, 0–9 and /</span></div>
+          <div class="row"><label class="k rwk" for="cwFreq">Frequency</label><select id="cwFreq"><option value="750">750 Hz</option><option value="1000">1000 Hz</option><option value="1250">1250 Hz</option><option value="1500">1500 Hz</option></select></div>
+          <div class="row"><label class="k rwk" for="cwOp">CWID operation</label><select id="cwOp"></select></div>
+          <div class="row"><span class="k rwk">CWID interval</span>
+            <label><input type="radio" name="cwInt" value="15"> 15 minutes</label>
+            <label><input type="radio" name="cwInt" value="10"> 10 minutes</label></div>
+          <div class="row"><span class="k rwk">CWID internal speaker</span>
+            <label><input type="radio" name="cwMute" value="1"> Muted</label>
+            <label><input type="radio" name="cwMute" value="0"> Unmuted</label></div>
+          <div class="row"><label><input type="checkbox" id="cwPL"> PL strip</label>
+            <label><input type="checkbox" id="cwPTT"> Interruptible by PTT</label></div>
+          <p class="note">Ticking CWID signalling starts from RSS's settings: 1500 Hz, only with repeater activity, every 15 minutes, interruptible by PTT.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Buttons and option board</legend>
+          <div class="row"><label class="k rwk" for="rpEn">RPT EN button</label><select id="rpEn"></select></div>
+          <div class="row"><label class="k rwk" for="rpBoard">Option board type</label><select id="rpBoard"></select></div>
+        </fieldset>
+        <div class="actions">
+          <button type="button" id="rpReset">Reset form</button>
+          <button type="submit" class="primary">Apply</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel" id="widePanel">
       <form id="rwForm" autocomplete="off">
         <h2 style="font-size:15px;margin:0 0 10px">Radio wide <span class="note">(RSS F2)</span></h2>
         <fieldset>
@@ -449,7 +506,7 @@ function sqRead(d) {
   const type = $(d + "SqType").value, v = $(d + "SqCode").value;
   return type === "TPL" ? { type, tone: parseFloat(v) } : type === "CSQ" ? { type } : { type, code: v };
 }
-function buttonsHave(name) { const w = st.wide; return [w.buttonA, w.buttonB, w.buttonC].includes(name); }
+function buttonsHave(name) { const w = st.wide; return !!w && [w.buttonA, w.buttonB, w.buttonC].includes(name); }
 function busyLabel() {
   $("busyLabel").textContent = $("rxSqType").value === "CSQ" ? "TX inhibit on busy" : "Busy channel lockout";
 }
@@ -468,7 +525,7 @@ function render() {
     li.className = (i === sel ? "sel " : "") + (m.changed ? "changed" : "");
     li.innerHTML = `<span class="n"></span><span class="a"></span><span class="f"></span>`;
     li.querySelector(".n").textContent = m.n;
-    li.querySelector(".a").textContent = m.aliasIndex < 0 ? `(${m.n})` : m.alias;
+    li.querySelector(".a").textContent = st.repeater ? m.options.rptAlias : m.aliasIndex < 0 ? `(${m.n})` : m.alias;
     if (m.added) li.title = "added";
     li.querySelector(".f").textContent = (m.rx ? (+m.rx).toFixed(4) : "-") + (m.narrow ? " N" : "");
     li.onclick = () => choose(i);
@@ -484,15 +541,17 @@ function render() {
   $("modeCount").textContent = `${st.modes.length} of ${st.maxModes}`;
   $("addMode").disabled = st.modes.length >= st.maxModes;
   $("delMode").disabled = st.modes.length <= 1;
-  const port = st.portable;
-  $("tabBtnAcc").hidden = port; $("tabBtnBatt").hidden = !port; $("tabBtnScan").hidden = port;
+  const port = st.portable, rpt = !!st.repeater;
+  $("tabBtnAcc").hidden = port || rpt; $("tabBtnBatt").hidden = !port; $("tabBtnScan").hidden = port || rpt;
+  $("tabBtnPhone").hidden = rpt; $("tabBtnSig").hidden = rpt;
+  $("rptPanel").hidden = !rpt; $("widePanel").hidden = rpt;
   const cur = TABS.find(t => $(t[0]).getAttribute("aria-selected") === "true");
   if (cur && $(cur[0]).hidden) showTab("tabBtnChannels");
+  $("copyMode").disabled = rpt; // Copy on an R1225 is not checked against RSS
   fill();
-  fillWide();
-  if (!port) { fillScan(); fillAcc(); } else fillBatt();
-  fillPhones(st.phones);
-  fillSig();
+  if (rpt) fillRpt(); else fillWide();
+  if (port) fillBatt(); else if (!rpt) { fillScan(); fillAcc(); }
+  if (!rpt) { fillPhones(st.phones); fillSig(); }
   renderChanges();
 }
 
@@ -515,7 +574,10 @@ function fill() {
   ps.value = m.phoneSys; $("phoneSysRow").hidden = !st.signalling.length && !m.phoneSys;
   $("pHigh").checked = o.powerHigh; $("pLow").checked = !o.powerHigh;
   $("ldLocal").checked = o.local; $("ldDist").checked = !o.local;
-  $("ldBox").hidden = st.portable; $("portRow").hidden = !st.portable;
+  const rpt = !!st.repeater;
+  $("ldBox").hidden = st.portable || rpt; $("portRow").hidden = !st.portable;
+  $("rptRow").hidden = !rpt; $("displayBox").hidden = rpt; $("busyBox").hidden = rpt;
+  if (rpt) { $("rptAlias").value = o.rptAlias; $("rptTot").value = o.rptTot || 0; $("phoneSysRow").hidden = true; }
   if (st.portable) { $("vox").checked = o.vox; options($("saver"), st.choices.batterySavers, o.batterySaver); saverRule(); }
   else $("busy").disabled = false;
   const pb = buttonsHave("Hi/Low Power"), lb = buttonsHave("Local/Distance");
@@ -569,12 +631,13 @@ function renderChanges() {
   $("dotScan").hidden = !(st.scanChanges || []).length;
   $("dotAcc").hidden = !(st.accChanges || []).length;
   $("dotBatt").hidden = !(st.battChanges || []).length;
+  if (st.repeater) $("dotWide").hidden = !(st.rptChanges || []).length;
   $("dotPhone").hidden = !(st.phoneChanges || []).length;
   $("dotSig").hidden = !(st.sigChanges || []).length;
   $("dotChannels").hidden = !st.modes.some(m => m.changed) && !(st.deleted || []).length;
   if (!st.changed) { box.hidden = true; return; }
   const lines = [];
-  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.battChanges || []), ...(st.phoneChanges || []), ...(st.sigChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
+  for (const c of [...(st.wideChanges || []), ...(st.accChanges || []), ...(st.battChanges || []), ...(st.rptChanges || []), ...(st.phoneChanges || []), ...(st.sigChanges || []), ...(st.scanChanges || [])]) lines.push(c.replaceAll("->", "→"));
   if (st.modes.length !== st.wasModes) lines.push(`Number of modes: ${st.wasModes} → ${st.modes.length}`);
   for (const d of st.deleted || []) lines.push(`Mode ${d} deleted`);
   st.modes.forEach(m => {
@@ -596,6 +659,8 @@ function renderChanges() {
     if (!!wo.vox !== !!no.vox) d.push(`VOX ${on(wo.vox)} → ${on(no.vox)}`);
     if ((wo.batterySaver || "") !== (no.batterySaver || "")) d.push(`battery saver ${wo.batterySaver} → ${no.batterySaver}`);
     if (o.rx && !m.rx && m.scan) d.push("now a Scan channel");
+    if ((wo.rptAlias || "") !== (no.rptAlias || "")) d.push(`alias ${wo.rptAlias} → ${no.rptAlias}`);
+    if ((wo.rptTot || 0) !== (no.rptTot || 0)) d.push(`time out timer ${wo.rptTot || 0} → ${no.rptTot || 0} s`);
     lines.push(`Mode ${m.n}${m.wasN ? " (was " + m.wasN + ")" : ""} ${m.alias}: ${d.join("; ") || "other settings changed"}`);
   });
   box.hidden = false;
@@ -644,11 +709,18 @@ $("form").onsubmit = async e => {
     options: { busyInhibit: $("busy").checked, xpand: $("xpand").checked, powerHigh: $("pHigh").checked, local: !st.portable && $("ldLocal").checked },
     phoneSys: Number($("phoneSys").value), scan };
   if (st.portable) { body.options.vox = $("vox").checked; body.options.batterySaver = $("saver").value; }
+  if (st.repeater) {
+    const a = $("rptAlias").value.trim(), t = Number($("rptTot").value);
+    if (!/^[0-9]{0,2}$/.test(a)) { say("An R1225 alias is up to two digits.", "err"); return; }
+    if (!Number.isInteger(t) || t < 0 || t > 255) { say("The time out timer is 0–255 seconds.", "err"); return; }
+    Object.assign(body.options, { rptAlias: a, rptTot: t, busyInhibit: m.options.busyInhibit });
+    body.aliasIndex = m.aliasIndex; body.phoneSys = m.phoneSys;
+  }
   const name = $("aliasName").value.trim().toUpperCase();
   if (av === "new") {
     if (!name) { say("Type a name for the new alias.", "err"); return; }
     body.newAlias = name;
-  } else if (body.aliasIndex >= 0 && name !== st.aliases[body.aliasIndex]) body.aliasName = name;
+  } else if (!st.repeater && body.aliasIndex >= 0 && name !== st.aliases[body.aliasIndex]) body.aliasName = name;
   const low = scan ? [] : [body.rx, body.tx].filter(v => v.trim() && (+v < st.ratedMHz[0] || +v > st.ratedMHz[1]));
   try {
     await load(await post("/api/mode", body));
@@ -1010,6 +1082,39 @@ $("copyMode").onclick = () => {
   if (from === to) { say("Choose another mode to copy onto.", "err"); return; }
   if (!confirm(`Overwrite mode ${to} with mode ${from}?`)) return;
   modeOp({ op: "copy", n: from, to }, () => `Mode ${from} copied onto mode ${to}.`);
+};
+
+// ---- Radio wide on an R1225 ----
+function fillRpt() {
+  const r = st.repeater, c = st.choices;
+  options($("rpOp"), c.operations, r.operation); options($("rpEn"), c.rptEn, r.rptEnButton); options($("rpBoard"), c.board, r.boardType);
+  options($("rpHang"), ["0", "1", "2", "3", "4", "5", "6", "7"], String(r.hangTime));
+  radio("rpMon", r.monitor ? 1 : 0); radio("rpAnd", r.andStd ? 1 : 0); radio("rpFlat", r.audioFlat ? 1 : 0);
+  $("rpHandset").checked = r.handset; $("rpCWID").checked = r.cwid; $("rpCourtesy").checked = r.courtesyBeep;
+  $("rpOnHook").checked = r.permanentOnHook; $("rpMute").checked = r.speakerMute; $("rpDPL").checked = r.flatTxDPL;
+  fillCWID(r.cwidSettings || { frequency: 1500, operation: c.cwidOps[1], text: "", interval: 15, speakerMuted: false, plStrip: false, interruptible: true });
+  $("cwBox").hidden = !r.cwid;
+}
+function fillCWID(w) {
+  $("cwText").value = w.text; $("cwFreq").value = String(w.frequency); options($("cwOp"), st.choices.cwidOps, w.operation);
+  radio("cwInt", w.interval); radio("cwMute", w.speakerMuted ? 1 : 0); $("cwPL").checked = w.plStrip; $("cwPTT").checked = w.interruptible;
+}
+$("rpCWID").onchange = () => { $("cwBox").hidden = !$("rpCWID").checked; };
+$("rpReset").onclick = () => fillRpt();
+$("rpForm").onsubmit = async e => {
+  e.preventDefault();
+  const body = { operation: $("rpOp").value, monitor: radioVal("rpMon") === "1", andStd: radioVal("rpAnd") === "1",
+    audioFlat: radioVal("rpFlat") === "1", hangTime: Number($("rpHang").value), handset: $("rpHandset").checked,
+    cwid: $("rpCWID").checked, courtesyBeep: $("rpCourtesy").checked, permanentOnHook: $("rpOnHook").checked,
+    speakerMute: $("rpMute").checked, flatTxDPL: $("rpDPL").checked, rptEnButton: $("rpEn").value, boardType: $("rpBoard").value };
+  if (body.cwid) {
+    const text = $("cwText").value.trim().toUpperCase();
+    if (!/^[A-Z0-9\/]{0,12}$/.test(text)) { say("The CWID is up to 12 of A–Z, 0–9 and /.", "err"); return; }
+    body.cwidSettings = { text, frequency: Number($("cwFreq").value), operation: $("cwOp").value, interval: Number(radioVal("cwInt")),
+      speakerMuted: radioVal("cwMute") === "1", plStrip: $("cwPL").checked, interruptible: $("cwPTT").checked };
+  }
+  try { await load(await post("/api/repeater", body)); say("Radio wide updated. Save to write a new archive.", "ok"); }
+  catch (err) { say(err.message, "err"); }
 };
 
 // ---- Battery options (RSS F3, portables) ----

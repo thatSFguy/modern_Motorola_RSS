@@ -129,6 +129,9 @@ func (c *Codeplug) Signalling() []DTMF {
 // SetSignalling changes system i (from 0). Bits and bytes not understood
 // are kept. Times round to 16.5 ms steps as RSS does.
 func (c *Codeplug) SetSignalling(i int, d DTMF) error {
+	if err := c.notOnRepeater("the Signalling screen"); err != nil {
+		return err
+	}
 	b := c.block(TypeSignalling)
 	if b == nil || i < 0 || i >= b.Count {
 		return fmt.Errorf("signalling system %d does not exist (RSS cannot add one)", i+1)
@@ -177,6 +180,9 @@ func (m Mode) PhoneSys() int { return int(m.Raw[phoneSysByte] >> 6) }
 
 // SetPhoneSys sets mode i's Phone Sys: n from 1, or 0 for none.
 func (c *Codeplug) SetPhoneSys(i, n int) error {
+	if err := c.notOnRepeater("Phone Sys"); err != nil {
+		return err
+	}
 	b := c.block(TypeModes)
 	if i < 0 || i >= b.Count {
 		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
@@ -185,7 +191,7 @@ func (c *Codeplug) SetPhoneSys(i, n int) error {
 		return fmt.Errorf("phone system %d does not exist (the codeplug has %d)", n, len(c.Signalling()))
 	}
 	start, _ := b.data()
-	r := start + recLen*i + phoneSysByte
+	r := start + c.modeLen()*i + phoneSysByte
 	c.img[r] = c.img[r]&0x3f | byte(n)<<6
 	c.fixModesAndTable()
 	return nil

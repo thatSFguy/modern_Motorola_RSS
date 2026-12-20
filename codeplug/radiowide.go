@@ -153,6 +153,9 @@ func (c *Codeplug) RadioWide() RadioWide {
 // SetRadioWide sets the F2 screen, with the rules RSS enforces, and fixes
 // the radio-wide check byte. Bits mrss does not know are kept.
 func (c *Codeplug) SetRadioWide(w RadioWide) error {
+	if err := c.notOnRepeater("the mobile Radio Wide screen (an R1225 has its own: SetRepeaterWide)"); err != nil {
+		return err
+	}
 	old := c.RadioWide()
 	portable := old.Portable
 	codes := buttonCode

@@ -16,7 +16,6 @@ import (
 const (
 	slotFirst = 0x5f
 	slotLast  = 0x69
-	recLen    = 15
 )
 
 // shift moves the bytes from at up to the used end by delta, fixing the
@@ -57,6 +56,9 @@ func (c *Codeplug) reparse() error {
 		if !ok {
 			break
 		}
+		if c.img[o] == TypeModes && c.Model.Product == Repeater {
+			size = rptRecLen
+		}
 		b := Block{At: o, Type: c.img[o], Count: int(c.img[o+1]), Size: size}
 		_, end := b.data()
 		if end > len(c.img) {
@@ -86,17 +88,22 @@ func (c *Codeplug) AddMode() (int, error) {
 	if max := c.Model.MaxModes; max > 0 && n >= max {
 		return 0, fmt.Errorf("a %s holds %d modes", c.Model.Number, max)
 	}
-	if max := c.RadioWide().Channels; c.Model.MaxModes == 0 && n >= max {
+	if max := c.RadioWide().Channels; c.Model.MaxModes == 0 && n >= max { // not reached on an R1225: MaxModes 16
 		return 0, fmt.Errorf("the radio holds %d modes (Radio wide: maximum channels)", max)
 	}
 	start, end := b.data()
 	before := append([]byte(nil), c.img...)
 	undo := func(err error) (int, error) { copy(c.img, before); c.reparse(); return 0, err }
-	if err := c.shift(end, recLen); err != nil {
+	if err := c.shift(end, c.modeLen()); err != nil {
 		return undo(err)
 	}
-	copy(c.img[end:end+recLen], c.img[start:start+recLen])
+	copy(c.img[end:end+c.modeLen()], c.img[start:start+c.modeLen()])
 	c.img[end] = byte(n + 1) // Display Default: the mode number
+	if c.Model.Product == Repeater {
+		// An R1225's alias: the mode number as two BCD digits (RSS
+		// gave the second mode 02).
+		c.img[end] = byte((n+1)/10<<4 | (n+1)%10)
+	}
 	c.img[b.At+1] = byte(n + 1)
 	if at := c.talkaroundAt(); at != 0 {
 		if err := c.shift(at+3*n, 3); err != nil {
@@ -124,23 +131,33 @@ func (c *Codeplug) DeleteMode(i int) error {
 	before := append([]byte(nil), c.img...)
 	undo := func(err error) error { copy(c.img, before); c.reparse(); return err }
 	start, _ := b.data()
-	alias := int(c.img[start+recLen*i]) - 0x40
+	alias := int(c.img[start+c.modeLen()*i]) - 0x40
 	if at := c.talkaroundAt(); at != 0 {
 		if err := c.shift(at+3*i+3, -3); err != nil {
 			return undo(err)
 		}
 	}
-	if err := c.shift(start+recLen*(i+1), -recLen); err != nil {
+	if err := c.shift(start+c.modeLen()*(i+1), -c.modeLen()); err != nil {
 		return undo(err)
 	}
 	c.img[b.At+1] = byte(n - 1)
+	rpt := c.Model.Product == Repeater
 	for j := i; j < n-1; j++ { // modes shown by number move up one
-		if r := start + recLen*j; c.img[r] == byte(j+2) {
+		r := start + c.modeLen()*j
+		switch {
+		case rpt:
+			// An R1225 mode that moves up takes its new number as its
+			// alias, whatever it was (RSS: 45 became 01).
+			c.img[r] = byte((j+1)/10<<4 | (j+1)%10)
+		case c.img[r] == byte(j+2):
 			c.img[r] = byte(j + 1)
 		}
 	}
 	if err := c.reparse(); err != nil {
 		return undo(err)
+	}
+	if rpt { // byte 0 is no alias-table index
+		return nil
 	}
 	if err := c.dropAlias(alias); err != nil {
 		return undo(err)
@@ -151,12 +168,15 @@ func (c *Codeplug) DeleteMode(i int) error {
 // CopyMode overwrites mode to with mode from, as RSS's Copy does. Like
 // RSS it leaves the overwritten mode's alias in the table, even unused.
 func (c *Codeplug) CopyMode(from, to int) error {
+	if err := c.notOnRepeater("Copy (not yet checked against RSS)"); err != nil {
+		return err
+	}
 	b := c.block(TypeModes)
 	if from < 0 || from >= b.Count || to < 0 || to >= b.Count {
 		return fmt.Errorf("modes %d and %d: there are %d", from+1, to+1, b.Count)
 	}
 	start, _ := b.data()
-	copy(c.img[start+recLen*to:start+recLen*to+recLen], c.img[start+recLen*from:start+recLen*from+recLen])
+	copy(c.img[start+c.modeLen()*to:start+c.modeLen()*to+c.modeLen()], c.img[start+c.modeLen()*from:start+c.modeLen()*from+c.modeLen()])
 	if at := c.talkaroundAt(); at != 0 {
 		copy(c.img[at+3*to:at+3*to+3], c.img[at+3*from:at+3*from+3])
 	}
@@ -184,7 +204,7 @@ func (c *Codeplug) dropAlias(a int) error {
 	mb := c.block(TypeModes)
 	start, _ := mb.data()
 	for j := 0; j < mb.Count; j++ {
-		if int(c.img[start+recLen*j])-0x40 == a {
+		if int(c.img[start+c.modeLen()*j])-0x40 == a {
 			return nil
 		}
 	}
@@ -204,7 +224,7 @@ func (c *Codeplug) dropAlias(a int) error {
 	}
 	c.img[ab.At+1]--
 	for j := 0; j < mb.Count; j++ {
-		r := start + recLen*j
+		r := start + c.modeLen()*j
 		if x := int(c.img[r]) - 0x40; x > a && x < ab.Count {
 			c.img[r]--
 		}
@@ -223,6 +243,9 @@ func (c *Codeplug) dropAlias(a int) error {
 // number when n is -1 (RSS's Display Default). An alias no mode shows any
 // more leaves the table, as in RSS.
 func (c *Codeplug) SetModeAlias(i, n int) error {
+	if err := c.notOnRepeater("the alias table (an R1225 alias is two digits, per mode)"); err != nil {
+		return err
+	}
 	b := c.block(TypeModes)
 	if i < 0 || i >= b.Count {
 		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
@@ -231,7 +254,7 @@ func (c *Codeplug) SetModeAlias(i, n int) error {
 		return fmt.Errorf("alias %d does not exist", n)
 	}
 	start, _ := b.data()
-	r := start + recLen*i
+	r := start + c.modeLen()*i
 	old := int(c.img[r]) - 0x40
 	if n == -1 {
 		c.img[r] = byte(i + 1)
@@ -255,6 +278,9 @@ func (c *Codeplug) SetModeAlias(i, n int) error {
 // SetModeNewAlias adds name to the end of the alias table and makes mode
 // i show it. RSS keeps one alias per name: an existing name is reused.
 func (c *Codeplug) SetModeNewAlias(i int, name string) error {
+	if err := c.notOnRepeater("the alias table (an R1225 alias is two digits, per mode)"); err != nil {
+		return err
+	}
 	if err := checkAlias(name); err != nil {
 		return err
 	}

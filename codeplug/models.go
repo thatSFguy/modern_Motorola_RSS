@@ -151,10 +151,6 @@ func (m *Model) Radio() error {
 	return nil
 }
 
-const (
-	missingR = "the R1225's own Mode screen fields (per-mode time-out timer, two-character alias) and its repeater settings are not decoded"
-)
-
 // models is RSS 3.2's model table (DGROUP 0x19d8), with the band
 // DEFINERADIO picks for each (seg3:1833–1aa8).
 var models = []*Model{
@@ -192,13 +188,13 @@ var models = []*Model{
 	{Code: [3]byte{0x0d, 0x14, '2'}, Number: "P93ZRD90C2AA", Label: "150 - 174 MHz", Power: "1-5", Band: bands[2], MaxModes: 16},
 	{Code: [3]byte{0x0d, 0x15, '2'}, Number: "P94ZRD90C2AA", Label: "450 - 470 MHz", Power: "1-4", Band: bands[3], MaxModes: 16},
 
-	{Code: [3]byte{0x0f, 0x01, '3'}, Number: "M43GRC90C1AA", Label: "136 - 162 MHz", Power: "25-50", Band: bands[1], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x02, '3'}, Number: "M43GRC90C2AA", Label: "146 - 174 MHz", Power: "25-50", Band: bands[9], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x03, '3'}, Number: "M44GRC90C2AA", Label: "444 - 474 MHz", Power: "25-45", Band: bands[10], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x04, '3'}, Number: "M44GRC90C4AA", Label: "465 - 495 MHz", Power: "25-45", Band: bands[5], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x05, '3'}, Number: "M44GRC90C5AA", Label: "490 - 520 MHz", Power: "25-45", Band: bands[6], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x06, '3'}, Number: "M03GRC90C2AA", Label: "146 - 174 MHz", Power: "1-10", Band: bands[9], MaxModes: 16, IntNRX: true, Missing: missingR},
-	{Code: [3]byte{0x0f, 0x07, '3'}, Number: "M04GRC90C2AA", Label: "444 - 474 MHz", Power: "1-10", Band: bands[10], MaxModes: 16, IntNRX: true, Missing: missingR},
+	{Code: [3]byte{0x0f, 0x01, '3'}, Number: "M43GRC90C1AA", Label: "136 - 162 MHz", Power: "25-50", Band: bands[1], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x02, '3'}, Number: "M43GRC90C2AA", Label: "146 - 174 MHz", Power: "25-50", Band: bands[9], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x03, '3'}, Number: "M44GRC90C2AA", Label: "444 - 474 MHz", Power: "25-45", Band: bands[10], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x04, '3'}, Number: "M44GRC90C4AA", Label: "465 - 495 MHz", Power: "25-45", Band: bands[5], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x05, '3'}, Number: "M44GRC90C5AA", Label: "490 - 520 MHz", Power: "25-45", Band: bands[6], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x06, '3'}, Number: "M03GRC90C2AA", Label: "146 - 174 MHz", Power: "1-10", Band: bands[9], MaxModes: 16, IntNRX: true},
+	{Code: [3]byte{0x0f, 0x07, '3'}, Number: "M04GRC90C2AA", Label: "444 - 474 MHz", Power: "1-10", Band: bands[10], MaxModes: 16, IntNRX: true},
 }
 
 func init() {

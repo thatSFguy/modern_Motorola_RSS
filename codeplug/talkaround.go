@@ -39,7 +39,7 @@ func (c *Codeplug) talkEntry(at, i int, rx int64) error {
 	}
 	copy(c.img[at+3*i:], w)
 	start, _ := c.block(TypeModes).data()
-	r := c.img[start+15*i:]
+	r := c.img[start+c.modeLen()*i:]
 	r[talkVCO] = r[talkVCO]&^7 | c.Model.Band.vcoCode(rx)
 	return nil
 }
@@ -86,7 +86,7 @@ func (c *Codeplug) removeTalkaround() {
 	}
 	start, _ := b.data()
 	for i := 0; i < b.Count; i++ {
-		c.img[start+15*i+talkVCO] &^= 7
+		c.img[start+c.modeLen()*i+talkVCO] &^= 7
 	}
 	c.putBE16(talkPtr, 0)
 	c.putBE16(usedEnd, at)

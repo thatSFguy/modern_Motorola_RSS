@@ -96,6 +96,9 @@ func (c *Codeplug) ScanAvailable() bool {
 // entries among the modes, and the priority channel taken off the list
 // whenever it is chosen.
 func (c *Codeplug) SetScan(s Scan) error {
+	if err := c.notOnRepeater("the Scan screen"); err != nil {
+		return err
+	}
 	if c.Model.Product == Portable {
 		return errors.New("the Scan screen has not been checked on a portable (P1225) yet; use RSS")
 	}

@@ -122,6 +122,9 @@ func encodePhone(n int, p Phone, aliases int) ([]byte, error) {
 // SetPhones replaces the phone list. An empty list removes the block, as
 // RSS does when the last entry is deleted.
 func (c *Codeplug) SetPhones(list []Phone) error {
+	if err := c.notOnRepeater("the Phone List"); err != nil {
+		return err
+	}
 	if len(list) > MaxPhones {
 		return fmt.Errorf("RSS allows %d phone numbers", MaxPhones)
 	}

@@ -81,6 +81,7 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/scan", s.setScan)
 	mux.HandleFunc("POST /api/accessories", s.setAcc)
 	mux.HandleFunc("POST /api/battery", s.setBattery)
+	mux.HandleFunc("POST /api/repeater", s.setRepeater)
 	mux.HandleFunc("POST /api/phones", s.setPhones)
 	mux.HandleFunc("POST /api/signalling", s.setSignalling)
 	mux.HandleFunc("GET /api/ports", s.ports)
@@ -185,30 +186,32 @@ type stateJSON struct {
 	TOT     int        `json:"tot"`
 	WasTOT  int        `json:"wasTot"` // as opened
 
-	Acc          *codeplug.Accessories `json:"acc,omitempty"`
-	AccChanges   []string              `json:"accChanges,omitempty"`
-	Phones       []codeplug.Phone      `json:"phones"`
-	PhoneChanges []string              `json:"phoneChanges,omitempty"`
-	MaxPhones    int                   `json:"maxPhones"`
-	Signalling   []codeplug.DTMF       `json:"signalling"`
-	SigChanges   []string              `json:"sigChanges,omitempty"`
-	Scan         *codeplug.Scan        `json:"scan,omitempty"`
-	ScanChanges  []string              `json:"scanChanges,omitempty"`
-	ScanOK       bool                  `json:"scanOK"`            // RSS would open the Scan screen (a scan button is set)
-	WasModes     int                   `json:"wasModes"`          // as opened
-	Deleted      []string              `json:"deleted,omitempty"` // modes as opened that are gone
-	Select       int                   `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
-	MaxModes     int                   `json:"maxModes"`
-	Wide         *codeplug.RadioWide   `json:"wide,omitempty"`
-	Portable     bool                  `json:"portable"`
-	Product      string                `json:"product,omitempty"` // M1225, P1225
-	FreqMHz      [2]float64            `json:"freqMHz"`           // what mrss accepts
-	RatedMHz     [2]float64            `json:"ratedMHz"`          // the band RSS enforces; outside it RSS warns
-	ChannelType  bool                  `json:"channelType"`       // the Mode screen offers Channel Type (16-channel P1225)
-	Battery      *codeplug.Battery     `json:"battery,omitempty"` // a portable's Battery Options (F3)
-	BattChanges  []string              `json:"battChanges,omitempty"`
-	WideChanges  []string              `json:"wideChanges,omitempty"` // since opened
-	Choices      map[string][]string   `json:"choices,omitempty"`
+	Acc          *codeplug.Accessories  `json:"acc,omitempty"`
+	AccChanges   []string               `json:"accChanges,omitempty"`
+	Phones       []codeplug.Phone       `json:"phones"`
+	PhoneChanges []string               `json:"phoneChanges,omitempty"`
+	MaxPhones    int                    `json:"maxPhones"`
+	Signalling   []codeplug.DTMF        `json:"signalling"`
+	SigChanges   []string               `json:"sigChanges,omitempty"`
+	Scan         *codeplug.Scan         `json:"scan,omitempty"`
+	ScanChanges  []string               `json:"scanChanges,omitempty"`
+	ScanOK       bool                   `json:"scanOK"`            // RSS would open the Scan screen (a scan button is set)
+	WasModes     int                    `json:"wasModes"`          // as opened
+	Deleted      []string               `json:"deleted,omitempty"` // modes as opened that are gone
+	Select       int                    `json:"select,omitempty"`  // mode for the page to show, after add/delete/copy
+	MaxModes     int                    `json:"maxModes"`
+	Wide         *codeplug.RadioWide    `json:"wide,omitempty"`
+	Portable     bool                   `json:"portable"`
+	Repeater     *codeplug.RepeaterWide `json:"repeater,omitempty"` // an R1225's Radio Wide
+	RptChanges   []string               `json:"rptChanges,omitempty"`
+	Product      string                 `json:"product,omitempty"` // M1225, P1225
+	FreqMHz      [2]float64             `json:"freqMHz"`           // what mrss accepts
+	RatedMHz     [2]float64             `json:"ratedMHz"`          // the band RSS enforces; outside it RSS warns
+	ChannelType  bool                   `json:"channelType"`       // the Mode screen offers Channel Type (16-channel P1225)
+	Battery      *codeplug.Battery      `json:"battery,omitempty"` // a portable's Battery Options (F3)
+	BattChanges  []string               `json:"battChanges,omitempty"`
+	WideChanges  []string               `json:"wideChanges,omitempty"` // since opened
+	Choices      map[string][]string    `json:"choices,omitempty"`
 }
 
 // state describes the session; the caller holds s.mu.
@@ -239,7 +242,15 @@ func (s *session) state() stateJSON {
 		st.FreqMHz = [2]float64{codeplug.MinHz / 1e6, codeplug.MaxHz / 1e6}
 	}
 	buttons := codeplug.Buttons
-	if b, err := c.Battery(); err == nil {
+	if r, err := c.RepeaterWide(); err == nil {
+		or, _ := oc.RepeaterWide()
+		st.Repeater = &r
+		for i, f := range r.Fields() {
+			if was := or.Fields()[i]; was.Value != f.Value {
+				st.RptChanges = append(st.RptChanges, fmt.Sprintf("%s: %s -> %s", f.Label, was.Value, f.Value))
+			}
+		}
+	} else if b, err := c.Battery(); err == nil {
 		ob, _ := oc.Battery()
 		st.Portable, st.ChannelType, st.Battery = true, c.Model.MaxModes != 2, &b
 		for i, f := range b.Fields() {
@@ -264,11 +275,14 @@ func (s *session) state() stateJSON {
 	scan := c.Scan()
 	st.Scan, st.ScanChanges, st.ScanOK = &scan, codeplug.ScanChanges(oc.Scan(), scan), c.ScanAvailable()
 	st.Wide, st.WideChanges = &wide, codeplug.Changes(oc.RadioWide(), wide)
+	if st.Repeater != nil { // its own Radio Wide; RSS greys Scan
+		st.Wide, st.WideChanges, st.Scan, st.ScanChanges, st.ScanOK = nil, nil, nil, nil, false
+	}
 	st.Choices = map[string][]string{"buttons": buttons, "accessories": codeplug.PortableAccessories,
-		"batterySavers": codeplug.BatterySavers, "batteryTypes": codeplug.BatteryTypes,
+		"batterySavers": codeplug.BatterySavers, "operations": codeplug.OperationModes, "rptEn": codeplug.RptEnButtons, "cwidOps": codeplug.CWIDOperations, "batteryTypes": codeplug.BatteryTypes,
 		"batteryOffsets": codeplug.BatteryOffsets, "lowBattery": codeplug.LowBatteries, "scan": codeplug.ScanButtons, "board": codeplug.BoardTypes,
 		"squelch": codeplug.SquelchTypes, "priority": codeplug.PriorityTypes, "phoneShows": codeplug.PhoneShows,
-		"accTypes": codeplug.AccTypes, "outFns": codeplug.OutputFunctions, "inFns": codeplug.InputFunctions, "tpl": tplNames, "dpl": codeplug.DPL}
+		"accTypes": codeplug.AccTypes, "outFns": codeplug.OutputFunctions, "inFns": codeplug.InputFunctions, "tpl": tplNames(c), "dpl": codeplug.DPL}
 	ms := c.Modes()
 	from := s.from
 	if len(from) != len(ms) { // not tracked: compare by position
@@ -366,13 +380,14 @@ type modeEdit struct {
 	Scan       bool                  `json:"scan"` // make it a P1225 Scan channel; false with RX makes it Conventional
 }
 
-var tplNames = func() []string {
+// tplNames are the model's tones as RSS lists them.
+func tplNames(c *codeplug.Codeplug) []string {
 	var n []string
-	for _, t := range codeplug.TPL {
-		n = append(n, codeplug.ToneName(t.Hz))
+	for _, hz := range c.Tones() {
+		n = append(n, codeplug.ToneName(hz))
 	}
 	return n
-}()
+}
 
 // editMode applies one mode's form to a copy of the codeplug and keeps
 // the copy only if every step succeeds and the result still parses.

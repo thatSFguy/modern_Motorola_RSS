@@ -267,12 +267,28 @@ func show(args []string) error {
 	if err := c.Model.Editable(); err != nil {
 		fmt.Printf("note: %v.\nOnly the frequencies below are known to be right; the rest is read as an M1225's.\n", err)
 	}
+	rpt := c.Model.Product == codeplug.Repeater
 	fmt.Println("Radio Wide:")
-	for _, f := range c.RadioWide().Fields() {
-		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
+	fields := c.RadioWide().Fields()
+	if r, err := c.RepeaterWide(); err == nil {
+		fields = r.Fields()
+	}
+	for _, f := range fields {
+		fmt.Printf("  %-22s %-24s (%s)\n", f.Label, f.Value, f.Key)
+	}
+	if r, err := c.RepeaterWide(); err == nil && r.CWIDSettings != nil {
+		fmt.Println("CWID Signalling:")
+		for _, f := range cwidFields(*r.CWIDSettings) {
+			fmt.Printf("  %-22s %-24s (%s)\n", f.Label, f.Value, f.Key)
+		}
 	}
 	fmt.Println()
-	if b, err := c.Battery(); err == nil {
+	if rpt { // RSS greys Phone List and Scan; External Accessories and Signalling are unchecked
+		fmt.Println("(R1225: External Accessories and Signalling are not shown: not yet checked on an R1225)")
+	}
+	if rpt {
+		fmt.Println()
+	} else if b, err := c.Battery(); err == nil {
 		fmt.Println("Battery Options (F3):")
 		for _, f := range b.Fields() {
 			fmt.Printf("  %-26s %-12s (%s)\n", f.Label, f.Value, f.Key)
@@ -284,6 +300,35 @@ func show(args []string) error {
 		}
 	}
 	fmt.Println()
+	if !rpt {
+		showOthers(c)
+	}
+	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   RX squelch     TX squelch     options")
+	for _, m := range c.Modes() {
+		sp := "25 kHz"
+		if m.Narrow {
+			sp = "12.5 kHz"
+		}
+		name := m.Alias
+		switch {
+		case rpt:
+			name = m.RptAlias
+		case m.AliasIndex < 0:
+			name = "(number)"
+		}
+		if m.Scan {
+			fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, "scan", "-", "", "", "",
+				strings.Join(optionWords(m), " "))
+			continue
+		}
+		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, mhz(m.RX), mhz(m.TX), sp,
+			m.RXSq, m.TXSq, strings.Join(optionWords(m), " "))
+	}
+	return nil
+}
+
+// showOthers prints the Phone List, Signalling and Scan screens.
+func showOthers(c *codeplug.Codeplug) {
 	fmt.Println("Phone List (F7):")
 	for _, l := range phoneText(c) {
 		fmt.Println("  " + l)
@@ -305,25 +350,6 @@ func show(args []string) error {
 		fmt.Println("  " + l)
 	}
 	fmt.Println()
-	fmt.Println(" #  alias       RX MHz      TX MHz    spacing   RX squelch     TX squelch     options")
-	for _, m := range c.Modes() {
-		sp := "25 kHz"
-		if m.Narrow {
-			sp = "12.5 kHz"
-		}
-		name := m.Alias
-		if m.AliasIndex < 0 {
-			name = "(number)"
-		}
-		if m.Scan {
-			fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, "scan", "-", "", "", "",
-				strings.Join(optionWords(m), " "))
-			continue
-		}
-		fmt.Printf("%2d  %-8s %10s  %10s   %-8s  %-14s %-14s %s\n", m.Index+1, name, mhz(m.RX), mhz(m.TX), sp,
-			m.RXSq, m.TXSq, strings.Join(optionWords(m), " "))
-	}
-	return nil
 }
 
 func mhz(hz int64) string {
@@ -505,6 +531,9 @@ func radioWide(args []string) error {
 		return fmt.Errorf("radiowide needs ARCHIVE OUT KEY=VALUE...")
 	}
 	return edit(args[0], args[1], func(c *codeplug.Codeplug, _ []codeplug.Mode) error {
+		if r, err := c.RepeaterWide(); err == nil {
+			return repeaterWide(c, r, args[2:])
+		}
 		old := c.RadioWide()
 		w := old
 		csqGiven := false
@@ -670,6 +699,9 @@ func modeOp(op string, args []string) error {
 // optionWords lists a mode's options for show and the write preview.
 func optionWords(m codeplug.Mode) []string {
 	w := []string{map[bool]string{true: "high", false: "low"}[m.PowerHigh]}
+	if m.RptAlias != "" { // a repeater
+		return append(w, "alias="+m.RptAlias, fmt.Sprintf("tot=%ds", m.RptTOT))
+	}
 	if m.BatterySaver != "" { // a portable
 		w = append(w, "saver-"+strings.ToLower(m.BatterySaver))
 		if m.VOX {
@@ -753,6 +785,16 @@ func optionsCmd(args []string) error {
 		o := ms[i].ModeOptions
 		for _, kv := range args[3:] {
 			k, v, _ := strings.Cut(strings.ToLower(kv), "=")
+			if k == "alias" { // R1225
+				o.RptAlias = v
+				continue
+			}
+			if k == "tot" { // R1225
+				if o.RptTOT, err = strconv.Atoi(strings.TrimSuffix(v, "s")); err != nil {
+					return fmt.Errorf("tot: %q is not a number of seconds", v)
+				}
+				continue
+			}
 			if k == "saver" {
 				if o.BatterySaver, err = choose(v, codeplug.BatterySavers...); err != nil {
 					return fmt.Errorf("saver: %w", err)
@@ -775,7 +817,7 @@ func optionsCmd(args []string) error {
 			case "vox":
 				o.VOX = on
 			default:
-				return fmt.Errorf("%q: options are busy, xpand, high and local (a P1225: vox and saver instead of local)", kv)
+				return fmt.Errorf("%q: options are busy, xpand, high and local (a P1225: vox and saver instead of local; an R1225: alias=NN tot=SECONDS, no busy or local)", kv)
 			}
 		}
 		if err := c.SetOptions(i, o); err != nil {
@@ -1199,17 +1241,18 @@ func phoneSysCmd(args []string) error {
 // settingsDoc is mrss settings' output: what another program (a Plexport
 // node checking the radio it drives) needs, with stable JSON names.
 type settingsDoc struct {
-	Serial      string                `json:"serial"`
-	Model       string                `json:"model"`
-	Saved       string                `json:"saved"`
-	TOT         int                   `json:"tot_s"`                 // transmit time-out, seconds; 0 = none
-	Accessories *codeplug.Accessories `json:"accessories,omitempty"` // not on a portable
-	Battery     *codeplug.Battery     `json:"battery,omitempty"`     // a portable's Battery Options
-	Modes       []settingsMode        `json:"modes"`
-	Wide        codeplug.RadioWide    `json:"radio_wide"`
-	Scan        codeplug.Scan         `json:"scan"`
-	Phones      []codeplug.Phone      `json:"phones"`
-	Signalling  []codeplug.DTMF       `json:"signalling"`
+	Serial      string                 `json:"serial"`
+	Model       string                 `json:"model"`
+	Saved       string                 `json:"saved"`
+	TOT         int                    `json:"tot_s"`                 // transmit time-out, seconds; 0 = none
+	Accessories *codeplug.Accessories  `json:"accessories,omitempty"` // not on a portable
+	Battery     *codeplug.Battery      `json:"battery,omitempty"`     // a portable's Battery Options
+	Modes       []settingsMode         `json:"modes"`
+	Wide        *codeplug.RadioWide    `json:"radio_wide,omitempty"` // not on an R1225
+	Repeater    *codeplug.RepeaterWide `json:"repeater,omitempty"`   // an R1225's Radio Wide
+	Scan        *codeplug.Scan         `json:"scan,omitempty"`       // not on an R1225
+	Phones      []codeplug.Phone       `json:"phones"`
+	Signalling  []codeplug.DTMF        `json:"signalling"`
 }
 
 type settingsMode struct {
@@ -1241,8 +1284,18 @@ func settingsJSON(args []string, w io.Writer) error {
 	}
 	in := a.Info()
 	d := settingsDoc{Serial: a.Serial(), Model: in.Model, Saved: in.Date, TOT: c.TOT(),
-		Wide: c.RadioWide(), Scan: c.Scan(), Phones: c.Phones(), Signalling: c.Signalling(), Modes: []settingsMode{}}
-	if b, err := c.Battery(); err == nil {
+		Phones: c.Phones(), Signalling: c.Signalling(), Modes: []settingsMode{}}
+	if r, err := c.RepeaterWide(); err == nil {
+		// The timer is per mode; RSS greys the phone list, and mrss has not
+		// checked signalling or accessories on an R1225.
+		d.Repeater, d.TOT, d.Phones, d.Signalling = &r, 0, nil, nil
+	} else {
+		w, sc := c.RadioWide(), c.Scan()
+		d.Wide, d.Scan = &w, &sc
+	}
+	if d.Repeater != nil {
+		// no accessories
+	} else if b, err := c.Battery(); err == nil {
 		d.Battery = &b
 	} else {
 		acc := c.Accessories()
@@ -1336,4 +1389,124 @@ func batteryCmd(args []string) error {
 		}
 		return nil
 	})
+}
+
+// repeaterWide is radiowide on an R1225, whose screen is its own.
+func repeaterWide(c *codeplug.Codeplug, old codeplug.RepeaterWide, kvs []string) error {
+	r := old
+	for _, kv := range kvs {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			return fmt.Errorf("%q: give KEY=VALUE", kv)
+		}
+		pick := func(p *bool, yes, no string) error {
+			c, err := choose(v, yes, no)
+			*p = c == yes
+			return err
+		}
+		var err error
+		if ck, ok := strings.CutPrefix(strings.ToLower(k), "cwid."); ok {
+			if !r.CWID {
+				return fmt.Errorf("%s: turn CWID on first (cwid=on)", k)
+			}
+			w := *r.CWIDSettings
+			switch ck {
+			case "freq":
+				w.Frequency, err = strconv.Atoi(strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), "hz"))
+			case "op":
+				w.Operation, err = choose(v, codeplug.CWIDOperations...)
+			case "text":
+				w.Text = strings.ToUpper(v)
+			case "interval":
+				w.Interval, err = strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(v), "min"))
+			case "speaker":
+				err = pick(&w.SpeakerMuted, "Muted", "Unmuted")
+			case "plstrip":
+				err = pick(&w.PLStrip, "on", "off")
+			case "ptt":
+				err = pick(&w.Interruptible, "on", "off")
+			default:
+				err = errors.New("unknown CWID key: cwid.freq cwid.op cwid.text cwid.interval cwid.speaker cwid.plstrip cwid.ptt")
+			}
+			if err != nil {
+				return fmt.Errorf("%s: %w", k, err)
+			}
+			r.CWIDSettings = &w
+			continue
+		}
+		switch strings.ToLower(k) {
+		case "powerup":
+			err = pick(&r.Monitor, "Monitor", "Standard")
+		case "unmute":
+			err = pick(&r.AndStd, "AND/STD", "AND/OR")
+		case "operation":
+			r.Operation, err = choose(v, codeplug.OperationModes...)
+		case "audio":
+			err = pick(&r.AudioFlat, "Flat", "EIA")
+		case "handset":
+			err = pick(&r.Handset, "on", "off")
+		case "cwid":
+			err = pick(&r.CWID, "on", "off")
+			if r.CWID && r.CWIDSettings == nil {
+				d := codeplug.CWIDDefault() // what RSS adds; cwid.* keys after this one change it
+				r.CWIDSettings = &d
+			}
+			if !r.CWID {
+				r.CWIDSettings = nil
+			}
+		case "courtesy":
+			err = pick(&r.CourtesyBeep, "on", "off")
+		case "onhook":
+			err = pick(&r.PermanentOnHook, "on", "off")
+		case "speakermute":
+			err = pick(&r.SpeakerMute, "on", "off")
+		case "flatdpl":
+			err = pick(&r.FlatTxDPL, "on", "off")
+		case "hang":
+			r.HangTime, err = strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(v), "s"))
+		case "rpten":
+			r.RptEnButton, err = choose(v, codeplug.RptEnButtons...)
+		case "board":
+			r.BoardType, err = choose(v, codeplug.BoardTypes...)
+		default:
+			err = errors.New("unknown key: powerup unmute operation audio handset cwid courtesy onhook speakermute flatdpl hang rpten board")
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", k, err)
+		}
+	}
+	if err := c.SetRepeaterWide(r); err != nil {
+		return err
+	}
+	nf, of := r.Fields(), old.Fields()
+	if r.CWIDSettings != nil {
+		w := codeplug.CWIDDefault() // turned on: what differs from RSS's defaults
+		if old.CWIDSettings != nil {
+			w = *old.CWIDSettings
+		}
+		nf, of = append(nf, cwidFields(*r.CWIDSettings)...), append(of, cwidFields(w)...)
+	}
+	changed := false
+	for i := range nf {
+		if nf[i].Value != of[i].Value {
+			fmt.Printf("%s: %s -> %s\n", nf[i].Label, of[i].Value, nf[i].Value)
+			changed = true
+		}
+	}
+	if !changed {
+		fmt.Println("no change")
+	}
+	return nil
+}
+
+func cwidFields(w codeplug.CWID) []codeplug.Field {
+	return []codeplug.Field{
+		{Key: "cwid.freq", Label: "CWID frequency", Value: fmt.Sprintf("%d Hz", w.Frequency)},
+		{Key: "cwid.op", Label: "CWID operation", Value: w.Operation},
+		{Key: "cwid.text", Label: "CWID", Value: w.Text},
+		{Key: "cwid.interval", Label: "CWID interval", Value: fmt.Sprintf("%d minutes", w.Interval)},
+		{Key: "cwid.speaker", Label: "CWID internal speaker", Value: map[bool]string{true: "Muted", false: "Unmuted"}[w.SpeakerMuted]},
+		{Key: "cwid.plstrip", Label: "PL strip", Value: map[bool]string{true: "on", false: "off"}[w.PLStrip]},
+		{Key: "cwid.ptt", Label: "Interruptible by PTT", Value: map[bool]string{true: "on", false: "off"}[w.Interruptible]},
+	}
 }

@@ -20,10 +20,7 @@ is about files; nothing has been read from or written to such a radio.
 | M1225 VHF M43DGC90J2AA | yes | yes | yes (tested on a radio) |
 | M1225, other bands and the 4-channel E models (M33…, M34…, M44…) | yes | yes | refused (`read -untested` saves a read for a first test; so are model bytes mrss does not know, with `-model`) |
 | P1225 (P93…, P94…) | yes | yes, except the Scan screen and the Scan/NuisDel button (not checked); no External Accessories, as in RSS | refused |
-| R1225 (M43GRC…, M44GRC…, M03/M04GRC…) | yes, with a note | refused: its own Mode fields and repeater settings are not decoded | refused |
-
-`mrss show` on an R1225 prints the frequencies (right: confirmed below)
-and the rest of the codeplug read as an M1225's, which may be wrong.
+| R1225 (M43GRC…, M44GRC…, M03/M04GRC…) | yes | yes: modes, its Radio Wide and CWID; not External Accessories, Signalling or Copy (not checked); RSS greys Battery Options, Phone List and Scan | refused |
 
 ## How RSS tells the models apart (CONFIRMED)
 
@@ -201,14 +198,13 @@ frequencies on the R1225.
   warns that the phone repertoire will not work, as it does for the M1225.
 - **R1225**: Mode shows a two-character Alias text box instead of Display
   Type, a per-mode Time Out Timer, no Phone Sys and no Local/Distance; TX
-  Inhibit is greyed. Per the EXE's labels, the repeater has CWID (interval,
-  operation, signalling, frequency), repeater/base station audio modes,
-  hang time, gain and knockdown settings, none decoded.
+  Inhibit is greyed. Its Radio Wide is its own (below). The EXE also
+  names gain and knockdown settings; RSS 3.2 showed no field for them.
 
-The mode record is 15 bytes on all of them (blocks parse the same), and
-bytes 1–12 hold the same frequency and squelch fields (the P1225 training
-archive's TPL 107.2 Hz reads as on the M1225). The P1225's are found
-(below); where the R1225's extra fields sit is not known.
+The mode record is 15 bytes on the M1225 and P1225 and 16 on the R1225
+(below). Bytes 1–12 hold the same frequency and squelch fields on all of
+them, except the R1225's receive word (integer-N, above) and its RX TPL
+constant (below).
 
 ## P1225 settings (CONFIRMED, RSS 3.2 saves, 2026-12-20)
 
@@ -277,6 +273,67 @@ code, Auto Power Adjust. RSS greys External Accessories (F4) on a
 portable, so mrss refuses it there; on the R1225 it is Battery Options
 (F3) that RSS greys.
 
+## R1225 settings (CONFIRMED, RSS 3.2 saves, 2026-12-20)
+
+One change per save of Motorola's R1225 training archive (M44GRC90C2AA),
+tools/rssvm/batch_r1225.py; TestR1225MatchesRSS replays 51 of them and
+gets RSS's codeplug byte for byte (MRSS_RSS_MODELS).
+
+**Mode record: 16 bytes.** RSS's Add moved the used end by 16, and byte
+15 is 0 in every save (kept). The rest:
+
+| Field | Where | Values |
+|---|---|---|
+| Alias | byte 0 | two BCD digits; RSS's box takes digits only, a missing second digit is 0 ("7" is 70), a blank one 00 |
+| Time Out Timer | byte 14 | seconds, 0–255 |
+| X-Pand, Power | byte 11 bits 0x40, 0x80 | as the M1225 |
+| Spacing, DPL | as the M1225 | 12.5 kHz byte 13 bit 0x08; TX DPL as the M1225 |
+| RX TPL | bytes 7–8 | round(525000 / tone), not 496800: a save for each of the 42 tones fits it. Byte 12 type and byte 11 bit 0x08 as the M1225 |
+| TX TPL | bytes 9–10 | round(175000 / tone): a third of the RX constant, as the M1225's 165600 is of 496800 (67.0, 136.5, 254.1 Hz) |
+
+Both lists end with 254.1 Hz (0Z); mrss's lacked it until these saves. TX
+Inhibit on Busy is greyed; there is no Local/Distance, Phone Sys or
+alias table. Add copies mode 1 and gives it its number as its alias (02).
+Delete: the modes that move up take their new number as their alias (a
+mode 2 with alias 45 became mode 1 with alias 01); what happens to the
+modes before the deleted one was not tried, and mrss leaves them.
+
+**Radio Wide (General Options).** The mobile's header bytes, other
+meanings:
+
+| Field | Where | Values |
+|---|---|---|
+| Power Up Mode | 0x42 bit 0x80 | Monitor |
+| Courtesy Over Beep | 0x42 bit 0x40 | |
+| Unmute/Mute | 0x42 bit 0x20 | AND/STD |
+| Operation Mode | 0x42 bits 0–2 | 0 Base-Station, 1 Uni-Directional, 2 Bi-Directional, 3 Linked, 4 Repeater w/Ext Controller |
+| Repeater Hang Time | 0x43 bits 0–2 | 0–7 s (0x43 is the mobile's time-out timer) |
+| CWID Signalling | 0x43 bit 0x20 | adds the CWID area |
+| Permanent On-Hook | 0x43 bit 0x10 | |
+| Repeater Audio Mode | 0x46 bit 0x80 | Flat; clear is EIA |
+| Handset Enable | 0x46 bit 0x20 | |
+| Internal Speaker Mute | 0x46 bit 0x10 | |
+| Flat Tx DPL Polarity | 0x47 bit 0x01 | |
+| RPT EN Button | 0x3F | 0x00 Null/Opt Board Button, 0x05 Repeater Enable |
+| Opt Board Type | 0x5A | the M1225's codes |
+
+Base-Station also sets 0x53 (the accessory power-up delay) to 0; leaving
+it sets 9 (0.15 s). The OPT Button is greyed.
+
+**CWID Signalling** (a second tab while CWID is ticked): RSS adds 15 bytes
+at the used end, address slot 0x67 points to them, and they go again when
+CWID is cleared.
+
+| Byte | Field |
+|---|---|
+| 0 | 0x80 interval 15 min (clear: 10); 0x40 interruptible by PTT; bits 4–5 frequency 750/1000/1250/1500 Hz; 0x08 internal speaker muted; 0x04 PL strip; bits 0–1 operation, 1 Always, 2 Only w/Rep Activity |
+| 1 | 0x20 in every save (kept) |
+| 2–13 | the CWID, 12 characters: text then FF; all spaces when empty. RSS cut a longer one to 12 |
+| 14 | check: the 15 bytes sum to zero |
+
+RSS's defaults: F2 20, then spaces (1500 Hz, only with repeater activity,
+15 minutes, unmuted, interruptible).
+
 ## Proof
 
 - `TestModelsMatchRSS` (MRSS_RSS_MODELS): RSS 3.2 saves, each one mode
@@ -300,6 +357,14 @@ portable, so mrss refuses it there; on the R1225 it is Battery Options
   writing anything; `read -untested` saves the read. `TestReadRefusesUnknown`:
   model bytes mrss does not know are refused the same way (`read -untested
   -model M` saves them; the UI has no override).
+- `TestP1225MatchesRSS`, `TestR1225MatchesRSS` (MRSS_RSS_MODELS): one
+  change per RSS save of a training archive, made again through mrss,
+  gives RSS's codeplug from 0x13 on (33 P1225 and 51 R1225 saves).
+  `TestTonesMatchRSS`: every RX TPL tone on the R1225 and 20 on the
+  M1225, and three TX tones on the R1225 (68 saves).
+- `TestUIRepeater`, `TestRepeaterCLI` (cmd/mrss, a synthetic VHF R1225):
+  aliases, timers, Radio Wide and CWID through the UI and CLI, Add and
+  Delete, and the refusals.
 - `TestUHFSynth`: a synthetic UHF M1225 with FRS/GMRS channel 1; RSS
   stored 82 64 91 for a 462.5625 MHz receive frequency.
 

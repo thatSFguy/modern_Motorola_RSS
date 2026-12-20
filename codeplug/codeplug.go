@@ -73,6 +73,9 @@ func Parse(img []byte) (*Codeplug, error) {
 		if !ok {
 			break
 		}
+		if t == TypeModes && m.Product == Repeater {
+			size = rptRecLen
+		}
 		b := Block{At: o, Type: t, Count: int(img[o+1]), Size: size}
 		_, end := b.data()
 		if end > len(img) {
@@ -89,6 +92,14 @@ func Parse(img []byte) (*Codeplug, error) {
 	}
 	return c, nil
 }
+
+// rptRecLen is an R1225 mode record's length: the 15 bytes of the other
+// models and one more (0 in every RSS save so far). RSS's Add on an R1225
+// moved the used end by 16.
+const rptRecLen = 16
+
+// modeLen is the length of one mode record in this codeplug.
+func (c *Codeplug) modeLen() int { return c.block(TypeModes).Size }
 
 func sum(b []byte) byte {
 	var s byte
@@ -168,17 +179,20 @@ func (c *Codeplug) Modes() []Mode {
 	for i := range out {
 		m := &out[i]
 		m.Index = i
-		copy(m.Raw[:], c.img[start+15*i:])
+		copy(m.Raw[:], c.img[start+c.modeLen()*i:])
 		m.AliasIndex = -1
-		if a := int(m.Raw[aliasByte]) - 0x40; a >= 0 && a < len(aliases) {
+		if c.Model.Product == Repeater {
+			// Byte 0 is the repeater's two-digit alias, not an alias table
+			// index: ModeOptions.RptAlias.
+		} else if a := int(m.Raw[aliasByte]) - 0x40; a >= 0 && a < len(aliases) {
 			m.AliasIndex = a
 			m.Alias = aliases[a]
 		}
 		m.RX = c.rxFreq(m.Raw[rxWord : rxWord+3])
 		m.TX = synthB(m.Raw[txWord:txWord+3], c.Model.Band.UHF)
 		m.Narrow = m.Raw[narrowByte]&narrowBit != 0
-		m.RXSq, m.TXSq = squelchOf(m.Raw)
-		m.ModeOptions = optionsOf(m.Raw, c.Model.Product == Portable)
+		m.RXSq, m.TXSq = c.squelchOf(m.Raw)
+		m.ModeOptions = optionsOf(m.Raw, c.Model.Product)
 		m.Scan = c.Model.Product == Portable && m.RX == -1
 	}
 	return out
@@ -208,7 +222,7 @@ func (c *Codeplug) SetScanChannel(i int) error {
 		return errors.New("a P1225 needs at least one Conventional channel (RSS refuses otherwise)")
 	}
 	start, _ := b.data()
-	r := c.img[start+15*i:]
+	r := c.img[start+c.modeLen()*i:]
 	copy(r[rxWord:], []byte{0xee, 0xee, 0xee})
 	copy(r[txWord:], []byte{0xff, 0xff, 0xff})
 	c.fix(b)
@@ -222,7 +236,7 @@ func (c *Codeplug) SetNarrow(i int, narrow bool) error {
 		return fmt.Errorf("mode %d: there are %d", i+1, b.Count)
 	}
 	start, _ := b.data()
-	p := &c.img[start+15*i+narrowByte]
+	p := &c.img[start+c.modeLen()*i+narrowByte]
 	if narrow {
 		*p |= narrowBit
 	} else {
@@ -494,7 +508,7 @@ func (c *Codeplug) SetFreq(i int, rx, tx int64) error {
 		return errors.New("a mode needs a receive frequency")
 	}
 	start, _ := b.data()
-	r := c.img[start+15*i : start+15*i+15]
+	r := c.img[start+c.modeLen()*i : start+c.modeLen()*i+15]
 	rw, err := c.rxWordFor(rx, r[rxWord:rxWord+3])
 	if err != nil {
 		return fmt.Errorf("RX: %w", err)
@@ -547,6 +561,9 @@ func checkAlias(name string) error {
 // SetAlias renames alias n (as numbered by Mode.AliasIndex): up to 8
 // characters, upper case letters, digits, space and . - / are safe.
 func (c *Codeplug) SetAlias(n int, name string) error {
+	if err := c.notOnRepeater("the alias table (an R1225 alias is two digits, per mode)"); err != nil {
+		return err
+	}
 	b := c.block(TypeAliases)
 	if b == nil || n < 0 || n >= b.Count {
 		return fmt.Errorf("alias %d does not exist", n)
@@ -574,6 +591,9 @@ func (c *Codeplug) TOT() int { return int(c.img[totByte]) }
 // SetTOT sets the time-out timer: 0–255 seconds, as RSS 3.2 allows
 // (it calls 300 out of range).
 func (c *Codeplug) SetTOT(sec int) error {
+	if err := c.notOnRepeater("the radio-wide time-out timer (an R1225 has one per mode)"); err != nil {
+		return err
+	}
 	if sec < 0 || sec > 255 {
 		return fmt.Errorf("time-out timer %d s: RSS allows 0–255", sec)
 	}
