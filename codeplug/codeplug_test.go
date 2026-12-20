@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/archive"
 )
 
 // The blocks of a bench M43DGC90J2AA (no serial number in them), saved by
@@ -396,8 +400,8 @@ func TestTalkaroundRoundTrip(t *testing.T) {
 	if err := c.SetFreq(0, 151_880_000, m.TX); err != nil {
 		t.Fatal(err)
 	}
-	want, _ := EncodeSynth(151_880_000, false)
-	if !bytes.Equal(img[at:at+3], want) || sum(img[at:at+3*n+1]) != 0 || img[0x6f+13]&7 != vcoCode(151_880_000) {
+	want, _ := EncodeSynth(151_880_000)
+	if !bytes.Equal(img[at:at+3], want) || sum(img[at:at+3*n+1]) != 0 || img[0x6f+13]&7 != bands[2].vcoCode(151_880_000) {
 		t.Errorf("retune did not follow: entry % x, want % x", img[at:at+3], want)
 	}
 	if err := c.SetFreq(0, m.RX, m.TX); err != nil {
@@ -582,4 +586,52 @@ func TestAccessories(t *testing.T) {
 	if !bytes.Equal(img, before) {
 		t.Error("refused accessories changed the codeplug")
 	}
+}
+
+// TestWordsRoundTrip re-encodes every synthesizer word in every archive
+// under MRSS_ARCHIVES and MRSS_RSS_MODELS: what RSS stored must be what
+// mrss would store for the frequency it decodes to.
+func TestWordsRoundTrip(t *testing.T) {
+	n := 0
+	for _, env := range []string{"MRSS_ARCHIVES", "MRSS_RSS_ARCHIVES", "MRSS_RSS_MODELS"} {
+		dir := os.Getenv(env)
+		if dir == "" {
+			continue
+		}
+		files, _ := filepath.Glob(filepath.Join(dir, "*"))
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil || len(b) != archive.Size {
+				continue
+			}
+			a, err := archive.Decode(b)
+			if err != nil {
+				continue
+			}
+			c, err := Parse(a.Codeplug[:])
+			if err != nil {
+				continue
+			}
+			for _, m := range c.Modes() {
+				if m.RX > 0 && c.accepts(m.RX) == nil { // out of band: RSS would not make it
+					w, err := c.rxWordFor(m.RX, m.Raw[rxWord:rxWord+3])
+					if err != nil || !bytes.Equal(w, m.Raw[rxWord:rxWord+3]) {
+						t.Errorf("%s (%s) mode %d RX %d: stored % x, mrss % x %v", f, c.Model.Number, m.Index+1, m.RX, m.Raw[rxWord:rxWord+3], w, err)
+					}
+					n++
+				}
+				if m.TX > 0 && c.accepts(m.TX) == nil {
+					w, err := EncodeSynth(m.TX)
+					if err != nil || !bytes.Equal(w, m.Raw[txWord:txWord+3]) {
+						t.Errorf("%s (%s) mode %d TX %d: stored % x, mrss % x %v", f, c.Model.Number, m.Index+1, m.TX, m.Raw[txWord:txWord+3], w, err)
+					}
+					n++
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Skip("no archives: set MRSS_ARCHIVES or MRSS_RSS_MODELS")
+	}
+	t.Logf("%d words", n)
 }

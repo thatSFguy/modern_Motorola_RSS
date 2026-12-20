@@ -83,11 +83,15 @@ type writePlan struct {
 // refuses another radio's archive, and lists what writing would change.
 // The radio is not written.
 func prepareWrite(p radio.Port, want *archive.Archive, dir string, prog func(int, int)) (*writePlan, error) {
-	if err := vhf(want); err != nil {
+	if err := editable(want); err != nil {
 		return nil, err
 	}
-	if _, err := codeplug.Parse(want.Codeplug[:]); err != nil {
+	c, err := codeplug.Parse(want.Codeplug[:])
+	if err != nil {
 		return nil, fmt.Errorf("the archive's codeplug: %w: not writing it", err)
+	}
+	if err := c.Model.Radio(); err != nil {
+		return nil, err
 	}
 	before, err := radio.ReadCodeplug(p, prog)
 	if err != nil {

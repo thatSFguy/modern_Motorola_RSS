@@ -1,0 +1,144 @@
+package codeplug_test
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+)
+
+func TestModelTable(t *testing.T) {
+	seen := map[[3]byte]bool{}
+	for _, m := range codeplug.Models() {
+		if seen[m.Code] {
+			t.Errorf("%s: code % x twice", m.Number, m.Code)
+		}
+		seen[m.Code] = true
+		if len(m.Number) != 12 || m.Band == nil {
+			t.Errorf("%s: bad row", m.Number)
+		}
+		if p := m.Number[0]; (m.Product == codeplug.Portable) != (p == 'P') {
+			t.Errorf("%s: product %s", m.Number, m.Product)
+		}
+		// The DLL lists three 136–160 MHz portables as P94…; otherwise the
+		// third character is 4 for UHF.
+		uhf := m.Number[2] == '4' && m.Band.Index != 1
+		if m.Band.UHF != uhf {
+			t.Errorf("%s: band %s, UHF %v", m.Number, m.Band, m.Band.UHF)
+		}
+	}
+	m := codeplug.ModelByNumber("M43DGC90J2AA")
+	if m == nil || m.Editable() != nil || m.Radio() != nil {
+		t.Fatal("the M43 must stay editable and radio-tested")
+	}
+	for _, n := range []string{"P94ZPD90C2AA", "M44GRC90C2AA"} {
+		if err := codeplug.ModelByNumber(n).Editable(); err == nil {
+			t.Errorf("%s: editable, but its own fields are not decoded", n)
+		}
+	}
+	if err := codeplug.ModelByNumber("M44DGC90J2AA").Radio(); err == nil || !strings.Contains(err.Error(), "not been tried") {
+		t.Errorf("UHF M1225 radio access: %v", err)
+	}
+}
+
+// uhfImage is a synthetic UHF M1225 (M44DGC90J2AA) codeplug with one
+// mode on FRS/GMRS channel 1, 462.5625 MHz.
+func uhfImage() []byte {
+	img := bytes.Repeat([]byte{0xff}, 0x280)
+	clear(img[:0x6c])
+	img[0x0a], img[0x0b], img[0x0c] = 0x0c, 0x03, '1'
+	img[0x5f], img[0x60] = 0x2d, 0xec // modes block address
+	rec := []byte{0x2f, 1, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0}
+	copy(img[0x6c:], rec)
+	img[0x6b] = 0
+	var s byte
+	for _, b := range img[0x13:0x6c] {
+		s += b
+	}
+	img[0x6b] = -s
+	return img
+}
+
+func TestUHFSynth(t *testing.T) {
+	img := uhfImage()
+	img[0x6e] = 0
+	var s byte
+	for _, b := range img[0x6c : 0x6c+3+15] {
+		s += b
+	}
+	img[0x6e] = -s
+	c, err := codeplug.Parse(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Model.Number != "M44DGC90J2AA" {
+		t.Fatalf("model %s", c.Model.Number)
+	}
+	// FRS/GMRS 1 receive, GMRS repeater input transmit.
+	if err := c.SetFreq(0, 462_562_500, 467_562_500); err != nil {
+		t.Fatal(err)
+	}
+	m := c.Modes()[0]
+	if m.RX != 462_562_500 || m.TX != 467_562_500 {
+		t.Fatalf("got %d/%d", m.RX, m.TX)
+	}
+	// RSS 3.2 stored 82 64 91 for a 462.5625 MHz receive frequency on a
+	// UHF M1225 (archive MU1): LO 417.7125 MHz, below the RX frequency.
+	if got := m.Raw[1:4]; !bytes.Equal(got, []byte{0x82, 0x64, 0x91}) {
+		t.Errorf("RX word % x, RSS saved 82 64 91", got)
+	}
+	if err := c.SetFreq(0, 446_000_000, 0); err == nil {
+		t.Error("446 MHz taken; RSS refuses it outside 450–474 MHz")
+	}
+}
+
+// oracle lists the archives RSS 3.2 saved for other models: each has one
+// mode retuned from its base. Set MRSS_RSS_MODELS to the folder holding
+// them (they carry serial numbers, so they are not in the repo).
+var oracle = map[string]string{
+	"MU1": "MM34", "MU2": "MM34", "MU4": "MM34", "MU5": "MM34", "MU6": "MM34",
+	"MRU1": "MR44", "MRU2": "MR44", "MRU3": "MR44", "MRU4": "MR44",
+	"MPU1": "MPD", "MPU2": "MPD", "MPV3": "MP93", "MPV4": "MP93",
+	"MJ3": "MSM44", "MJ4": "MSM44", "MRV1": "MSR43", "MRV2": "MSR43",
+	"MK2": "MSM33",
+}
+
+// TestModelsMatchRSS retunes each base as RSS did, to the frequencies RSS
+// saved, and checks mrss writes the same codeplug.
+func TestModelsMatchRSS(t *testing.T) {
+	dir := os.Getenv("MRSS_RSS_MODELS")
+	if dir == "" {
+		t.Skip("MRSS_RSS_MODELS not set")
+	}
+	n := 0
+	for name, base := range oracle {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			continue
+		}
+		b := load(t, filepath.Join(dir, base))
+		w := load(t, filepath.Join(dir, name))
+		c, err := codeplug.Parse(b.Codeplug[:])
+		if err != nil {
+			t.Fatalf("%s: %v", base, err)
+		}
+		cw, err := codeplug.Parse(w.Codeplug[:])
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		m := cw.Modes()[0]
+		if err := c.SetFreq(0, m.RX, m.TX); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		for i := 0x13; i < 0x280; i++ {
+			if b.Codeplug[i] != w.Codeplug[i] {
+				t.Errorf("%s (%s, RX %d TX %d): codeplug %#03x is %02x, RSS saved %02x", name, c.Model.Number, m.RX, m.TX, i, b.Codeplug[i], w.Codeplug[i])
+			}
+		}
+		n++
+	}
+	t.Logf("%d archives compared", n)
+}

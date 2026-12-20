@@ -24,11 +24,11 @@ func testArchive(t *testing.T) []byte {
 	copy(a.Trailer[:], "JKAS01M43DGC90J2AADec 18 2026TEST\x00")
 	cp := a.Codeplug[:]
 	copy(cp, "TESTSERIAL")
-	rx, err := codeplug.EncodeSynth(151_940_000+codeplug.IF, true)
+	rx, err := codeplug.EncodeSynth(151_940_000 + codeplug.IF)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tx, err := codeplug.EncodeSynth(151_940_000, false)
+	tx, err := codeplug.EncodeSynth(151_940_000)
 	if err != nil {
 		t.Fatal(err)
 	}

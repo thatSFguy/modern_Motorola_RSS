@@ -128,7 +128,7 @@ func (s *session) open(name string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := vhf(a); err != nil {
+	if err := editable(a); err != nil {
 		return err
 	}
 	if _, err := codeplug.Parse(a.Codeplug[:]); err != nil {

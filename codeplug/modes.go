@@ -83,7 +83,10 @@ func (c *Codeplug) reparse() error {
 func (c *Codeplug) AddMode() (int, error) {
 	b := c.block(TypeModes)
 	n := b.Count
-	if max := c.RadioWide().Channels; n >= max {
+	if max := c.Model.MaxModes; max > 0 && n >= max {
+		return 0, fmt.Errorf("a %s holds %d modes", c.Model.Number, max)
+	}
+	if max := c.RadioWide().Channels; c.Model.MaxModes == 0 && n >= max {
 		return 0, fmt.Errorf("the radio holds %d modes (Radio wide: maximum channels)", max)
 	}
 	start, end := b.data()

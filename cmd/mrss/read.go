@@ -12,21 +12,13 @@ import (
 	"github.com/thatSFguy/modern_Motorola_RSS/radio"
 )
 
-// knownModels maps codeplug bytes 0x0A–0x0C to the model RSS writes in
-// the archive trailer, as seen in archives RSS saved. RSS's own rule is
-// not decoded yet, so anything else needs -model.
-var knownModels = map[[3]byte]string{
-	{0x0c, 0x02, '1'}: "M43DGC90J2AA",
-	{0x11, 0x09, '1'}: "M34DGC90E2AA",
-	{0x11, 0x08, '1'}: "M44DGC90E2AA",
-}
-
 // readRadio reads the codeplug from a radio and saves it as an RSS archive.
 // It sends only the commands RSS sends when reading.
 func readRadio(args []string) error {
 	fs := flag.NewFlagSet("read", flag.ContinueOnError)
 	model := fs.String("model", "", "model number for the archive, when mrss does not know it")
 	verbose := fs.Bool("v", false, "print every frame")
+	untested := fs.Bool("untested", false, "save the read even if mrss has not read this model from a radio before (first tests only)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -55,6 +47,12 @@ func readRadio(args []string) error {
 	if err != nil {
 		return err
 	}
+	if m, err := codeplug.ModelOf(img.Codeplug[:]); err == nil && !*untested {
+		if err := m.Radio(); err != nil {
+			os.WriteFile(out+".bin", img.Codeplug[:], 0o644)
+			return fmt.Errorf("%v (raw image saved as %s.bin; -untested saves it as an archive)", err, out)
+		}
+	}
 	a, err := newArchive(&img.Codeplug, *model)
 	if err != nil {
 		os.WriteFile(out+".bin", img.Codeplug[:], 0o644)
@@ -76,9 +74,9 @@ func readRadio(args []string) error {
 // date, no comment. model may be empty if mrss knows the model bytes.
 func newArchive(cp *[radio.CodeplugSize]byte, model string) (*archive.Archive, error) {
 	if model == "" {
-		var key [3]byte
-		copy(key[:], cp[0x0a:0x0d])
-		model = knownModels[key]
+		if m, err := codeplug.ModelOf(cp[:]); err == nil {
+			model = m.Number // RSS's model table: the trailer RSS would write
+		}
 	}
 	if model == "" {
 		return nil, fmt.Errorf("model bytes % x are new to mrss: give -model (the model on the radio's label)", cp[0x0a:0x0d])

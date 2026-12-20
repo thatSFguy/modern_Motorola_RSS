@@ -63,7 +63,7 @@ const usage = `usage:
   mrss radiowide ARCHIVE OUT KEY=VALUE...   set Radio Wide options, e.g. b=Phone color=green
                                      (keys as in show: a b c scan unmute startup tot rekey
                                      csq handset color channels powerup protocol board)
-  mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
+  mrss read [-v] [-model M] [-untested] PORT OUT   read a radio into a new RSS archive (read only)
   mrss ui [-addr 127.0.0.1:8225] [-open=false] [-sim] [ARCHIVE]   edit in a browser (opened for you), modelled on RSS
   mrss dump ARCHIVE              the plain codeplug as hex
   mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
@@ -215,20 +215,20 @@ func encrypt(args []string) error {
 	return os.WriteFile(args[1], a.Encode(byte(key)), 0o644)
 }
 
-// vhf is the only model family whose frequencies this tool decodes.
-func vhf(a *archive.Archive) error {
-	if m := a.Info().Model; !strings.HasPrefix(m, "M43") {
-		return fmt.Errorf("model %s: only M43 (VHF 150-174 MHz) M1225s are known", m)
+// editable refuses an archive of a model mrss does not edit yet (see
+// codeplug/models.go): the model comes from codeplug bytes 0x0A–0x0C, as
+// RSS finds it.
+func editable(a *archive.Archive) error {
+	c, err := codeplug.Parse(a.Codeplug[:])
+	if err != nil {
+		return err
 	}
-	return nil
+	return c.Model.Editable()
 }
 
 func show(args []string) error {
 	a, err := load(args[0])
 	if err != nil {
-		return err
-	}
-	if err := vhf(a); err != nil {
 		return err
 	}
 	c, err := codeplug.Parse(a.Codeplug[:])
@@ -237,6 +237,9 @@ func show(args []string) error {
 	}
 	in := a.Info()
 	fmt.Printf("%s  serial %s  model %s  saved %s\n", args[0], a.Serial(), in.Model, in.Date)
+	if err := c.Model.Editable(); err != nil {
+		fmt.Printf("note: %v.\nOnly the frequencies below are known to be right; the rest is read as an M1225's.\n", err)
+	}
 	fmt.Println("Radio Wide:")
 	for _, f := range c.RadioWide().Fields() {
 		fmt.Printf("  %-22s %-22s (%s)\n", f.Label, f.Value, f.Key)
@@ -296,7 +299,7 @@ func spacing(args []string, narrow bool) error {
 	if err != nil {
 		return err
 	}
-	if err := vhf(a); err != nil {
+	if err := editable(a); err != nil {
 		return err
 	}
 	c, err := codeplug.Parse(a.Codeplug[:])
@@ -360,7 +363,7 @@ func edit(in, out string, fn func(*codeplug.Codeplug, []codeplug.Mode) error) er
 	if err != nil {
 		return err
 	}
-	if err := vhf(a); err != nil {
+	if err := editable(a); err != nil {
 		return err
 	}
 	c, err := codeplug.Parse(a.Codeplug[:])
@@ -404,8 +407,8 @@ func setFreq(args []string) error {
 			return err
 		}
 		for _, f := range []int64{rx, tx} {
-			if f != 0 && !codeplug.InBand(f) {
-				fmt.Fprintf(os.Stderr, "warning: %s MHz is outside 150-174 MHz; RSS calls that out of range\n", mhz(f))
+			if f != 0 && !c.Model.Band.In(f) {
+				fmt.Fprintf(os.Stderr, "warning: %s MHz is outside %s; RSS calls that out of range\n", mhz(f), c.Model.Band)
 			}
 		}
 		if err := c.SetFreq(i, rx, tx); err != nil {
@@ -1151,7 +1154,7 @@ func settingsJSON(args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := vhf(a); err != nil {
+	if err := editable(a); err != nil {
 		return err
 	}
 	c, err := codeplug.Parse(a.Codeplug[:])

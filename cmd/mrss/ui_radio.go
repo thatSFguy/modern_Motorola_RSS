@@ -145,6 +145,12 @@ func (s *session) readRadioUI(w http.ResponseWriter, r *http.Request) {
 			j.fail(err)
 			return
 		}
+		if cm, err := codeplug.ModelOf(img.Codeplug[:]); err == nil {
+			if err := cm.Radio(); err != nil {
+				j.fail(fmt.Errorf("read, but not saved: %w", err))
+				return
+			}
+		}
 		m := ""
 		if _, err := newArchive(&img.Codeplug, ""); err != nil {
 			m = model // the model is not one mrss knows: use the open archive's

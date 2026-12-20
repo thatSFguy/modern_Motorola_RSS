@@ -33,14 +33,14 @@ func (c *Codeplug) talkaroundAt() int {
 // talkEntry writes mode i's talkaround entry and VCO bits; the caller
 // fixes the checks.
 func (c *Codeplug) talkEntry(at, i int, rx int64) error {
-	w, err := EncodeSynth(rx, false)
+	w, err := EncodeSynth(rx)
 	if err != nil {
 		return fmt.Errorf("mode %d talkaround: %w", i+1, err)
 	}
 	copy(c.img[at+3*i:], w)
 	start, _ := c.block(TypeModes).data()
 	r := c.img[start+15*i:]
-	r[talkVCO] = r[talkVCO]&^7 | vcoCode(rx)
+	r[talkVCO] = r[talkVCO]&^7 | c.Model.Band.vcoCode(rx)
 	return nil
 }
 
