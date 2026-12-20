@@ -16,6 +16,13 @@ type Sim struct {
 	reads    int
 	commands []byte
 	written  []uint16
+
+	// AnySpeed answers at whatever speed the port is set to: for a link
+	// that carries no baud rate, such as a VM's serial port on a socket.
+	AnySpeed bool
+	// Trace, if set, is told each command the radio answers: its code,
+	// address, and the data read or written.
+	Trace func(cmd byte, addr uint16, data []byte)
 }
 
 // NewSim returns a radio holding codeplug cp.
@@ -41,8 +48,16 @@ func (f *Sim) Read(b []byte) (int, error) {
 func (f *Sim) Write(b []byte) (int, error) {
 	f.out.Write(b) // the cable's echo
 	f.in.Write(b)
+	// Bytes before a frame's lead (line noise as a port opens) are dropped.
+	if i := bytes.IndexByte(f.in.Bytes(), lead); i != 0 {
+		if i < 0 {
+			f.in.Reset()
+			return len(b), nil
+		}
+		f.in.Next(i)
+	}
 	raw := f.in.Bytes()
-	if len(raw) < 13 || raw[0] != lead {
+	if len(raw) < 13 {
 		return len(b), nil
 	}
 	// Frame length: 6 bytes, plus the payload for commands that carry one.
@@ -58,7 +73,7 @@ func (f *Sim) Write(b []byte) (int, error) {
 	}
 	r, err := parse(d[:2*total])
 	f.in.Reset()
-	if err != nil || f.speed != f.session {
+	if err != nil || (f.speed != f.session && !f.AnySpeed) {
 		return len(b), nil // garbled, or at the wrong speed: silence
 	}
 	f.commands = append(f.commands, cmd)
@@ -71,9 +86,11 @@ func (f *Sim) Write(b []byte) (int, error) {
 	switch cmd {
 	case cmdHello:
 		send(ack, 0, 0, nil)
+		f.trace(cmd, addr, nil)
 	case cmdSpeed:
 		send(ack, 0, 0, nil)
 		f.session = fast
+		f.trace(cmd, addr, r[6:5+int(n)])
 	case cmdRead:
 		p := []byte{0}
 		for i := 0; i < int(n)-1; i++ {
@@ -81,16 +98,36 @@ func (f *Sim) Write(b []byte) (int, error) {
 		}
 		f.reads++
 		send(readData, n, addr, p)
+		f.trace(cmd, addr, p[1:])
 	case cmdWrite:
 		for i, v := range r[6 : 5+int(n)] {
 			f.mem[addr+uint16(i)] = v
 			f.written = append(f.written, addr+uint16(i))
 		}
 		send(ack, 0, 0, nil)
+		f.trace(cmd, addr, r[6:5+int(n)])
 	case cmdBye:
 		send(ack, 0, 0, nil)
 		f.out.WriteByte(0)
 		f.session = slow
+		f.trace(cmd, addr, nil)
+	default:
+		f.trace(cmd, addr, nil) // unknown: no answer, as a radio would not know it
 	}
 	return len(b), nil
+}
+
+func (f *Sim) trace(cmd byte, addr uint16, data []byte) {
+	if f.Trace != nil {
+		f.Trace(cmd, addr, append([]byte(nil), data...))
+	}
+}
+
+// Peek returns n bytes of the simulated radio's memory at addr.
+func (f *Sim) Peek(addr uint16, n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = f.mem[addr+uint16(i)]
+	}
+	return b
 }

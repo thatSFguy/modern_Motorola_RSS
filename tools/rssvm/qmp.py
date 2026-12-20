@@ -7,7 +7,7 @@ def cmd(f,name,**args):
     while True:
         r=json.loads(f.readline())
         if 'return' in r or 'error' in r: return r
-KEYS={' ':'spc','\n':'ret','\t':'tab','.':'dot','-':'minus','\\':'backslash',':':'shift-semicolon','/':'slash','_':'shift-minus'}
+KEYS={' ':'spc',',':'comma','\n':'ret','\t':'tab','.':'dot','-':'minus','\\':'backslash',':':'shift-semicolon','/':'slash','_':'shift-minus'}
 def key(f,k): return cmd(f,'human-monitor-command',**{'command-line':'sendkey '+k})
 def typ(f,text):
     for ch in text:
