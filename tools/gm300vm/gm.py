@@ -108,8 +108,12 @@ def run_rss():
 
 def restart_rss():
     """Quit RSS to DOS and start it again (it runs out of memory)."""
-    main_menu(); keys('f10'); wait('Exit to DOS'); time.sleep(1)
-    keys('f10'); wait(r'D:\\>'); time.sleep(1)
+    main_menu()
+    for _ in range(4):  # F10 answers both "changes will be lost" and "exit to DOS"
+        keys('f10'); time.sleep(2.5)
+        if re.search(r'D:\\>', text()) and 'MAIN MENU' not in text():
+            break
+    wait(r'D:\\>'); time.sleep(1)
     run_rss()
 
 
@@ -146,6 +150,17 @@ def save_to(p):
 def mode_screen():
     main_menu(); keys('f4'); wait('CHANGE/VIEW CODEPLUG MENU'); time.sleep(1)
     keys('f5'); wait('CHANGE/VIEW:MODE'); time.sleep(1)
+
+
+def cv_screen(key, title):
+    """A screen of the CHANGE/VIEW menu: KEY opens it, TITLE shows on it."""
+    def fn():
+        main_menu(); keys('f4'); wait('CHANGE/VIEW CODEPLUG MENU'); time.sleep(1)
+        keys(key); wait(title); time.sleep(1)
+    return fn
+
+
+radio_wide = cv_screen('f2', 'CHANGE/VIEW:RADIO WIDE')
 
 
 def goto(label, n=40):
