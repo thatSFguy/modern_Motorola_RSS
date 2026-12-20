@@ -36,7 +36,7 @@ func writeRadio(args []string) error {
 	if dir == "" {
 		dir = filepath.Dir(src)
 	}
-	p, err := radio.OpenPort(port)
+	p, err := openPort(port)
 	if err != nil {
 		return err
 	}

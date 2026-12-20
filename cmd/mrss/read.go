@@ -29,7 +29,7 @@ func readRadio(args []string) error {
 	if _, err := os.Stat(out); err == nil {
 		return fmt.Errorf("%s exists: not overwriting", out)
 	}
-	p, err := radio.OpenPort(port)
+	p, err := openPort(port)
 	if err != nil {
 		return err
 	}
@@ -93,3 +93,6 @@ func newArchive(cp *[radio.CodeplugSize]byte, model string) (*archive.Archive, e
 	copy(a.Trailer[:], t.Bytes())
 	return a, nil
 }
+
+// openPort opens the radio's serial port; tests swap in the simulator.
+var openPort = radio.OpenPort
