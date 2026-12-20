@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/thatSFguy/modern_Motorola_RSS/archive"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 // The blocks of a bench M43DGC90J2AA (no serial number in them), saved by
@@ -593,12 +595,13 @@ func TestAccessories(t *testing.T) {
 // under MRSS_ARCHIVES and MRSS_RSS_MODELS: what RSS stored must be what
 // mrss would store for the frequency it decodes to.
 func TestWordsRoundTrip(t *testing.T) {
-	n := 0
+	n, set := 0, false
 	for _, env := range []string{"MRSS_ARCHIVES", "MRSS_RSS_ARCHIVES", "MRSS_RSS_MODELS"} {
-		dir := os.Getenv(env)
+		dir := testenv.Lookup(t, env)
 		if dir == "" {
 			continue
 		}
+		set = true
 		files, _ := filepath.Glob(filepath.Join(dir, "*"))
 		for _, f := range files {
 			if strings.HasPrefix(filepath.Base(f), "MS") {
@@ -634,8 +637,11 @@ func TestWordsRoundTrip(t *testing.T) {
 			}
 		}
 	}
+	if !set {
+		t.Skip("no archives: set MRSS_ARCHIVES, MRSS_RSS_ARCHIVES or MRSS_RSS_MODELS")
+	}
 	if n == 0 {
-		t.Skip("no archives: set MRSS_ARCHIVES or MRSS_RSS_MODELS")
+		t.Fatal("no words compared: the folders hold no 1225 archives")
 	}
 	t.Logf("%d words", n)
 }

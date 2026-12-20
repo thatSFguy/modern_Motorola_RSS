@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 // The vector was made with an independent Python model of the DLL's
@@ -79,10 +81,7 @@ func TestDecodeRejects(t *testing.T) {
 // MRSS_ARCHIVES at a folder of them (e.g. C:\MRSS\1225 copied out of the
 // VM); they are not in the repo because they carry serial numbers.
 func TestRealArchives(t *testing.T) {
-	dir := os.Getenv("MRSS_ARCHIVES")
-	if dir == "" {
-		t.Skip("MRSS_ARCHIVES not set")
-	}
+	dir := testenv.Dir(t, "MRSS_ARCHIVES")
 	n := 0
 	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

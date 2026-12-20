@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 func TestModelTable(t *testing.T) {
@@ -114,10 +116,7 @@ var oracle = map[string]string{
 // TestModelsMatchRSS retunes each base as RSS did, to the frequencies RSS
 // saved, and checks mrss writes the same codeplug.
 func TestModelsMatchRSS(t *testing.T) {
-	dir := os.Getenv("MRSS_RSS_MODELS")
-	if dir == "" {
-		t.Skip("MRSS_RSS_MODELS not set")
-	}
+	dir := testenv.Dir(t, "MRSS_RSS_MODELS")
 	n := 0
 	for name, base := range oracle {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
@@ -150,6 +149,9 @@ func TestModelsMatchRSS(t *testing.T) {
 			}
 		}
 		n++
+	}
+	if n == 0 {
+		t.Fatalf("none of the saves listed in oracle are in %s", dir)
 	}
 	t.Logf("%d archives compared", n)
 }

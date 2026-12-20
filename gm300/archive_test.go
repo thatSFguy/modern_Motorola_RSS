@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/thatSFguy/modern_Motorola_RSS/archive"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 // The vector was made with an independent Python model of GM300.EXE's
@@ -68,10 +70,7 @@ func TestRoundTrip(t *testing.T) {
 // MRSS_GM300_ARCHIVES to a folder of them (they hold serial numbers, so
 // they are not in the repo).
 func TestRSSArchives(t *testing.T) {
-	dir := os.Getenv("MRSS_GM300_ARCHIVES")
-	if dir == "" {
-		t.Skip("MRSS_GM300_ARCHIVES not set")
-	}
+	dir := testenv.Dir(t, "MRSS_GM300_ARCHIVES")
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
 	n := 0
 	for _, f := range files {

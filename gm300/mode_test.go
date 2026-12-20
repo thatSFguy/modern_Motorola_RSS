@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 func TestFreqWord(t *testing.T) {
@@ -50,10 +52,7 @@ func TestTPLWords(t *testing.T) {
 // MRSS_GM300_ORACLE to the folder (archives/gm300-oracle: base.bin and one
 // NAME.bin per change).
 func TestOracle(t *testing.T) {
-	dir := os.Getenv("MRSS_GM300_ORACLE")
-	if dir == "" {
-		t.Skip("MRSS_GM300_ORACLE not set")
-	}
+	dir := testenv.Dir(t, "MRSS_GM300_ORACLE")
 	read := func(name string) *Archive {
 		b, err := os.ReadFile(filepath.Join(dir, name+".bin"))
 		if err != nil {

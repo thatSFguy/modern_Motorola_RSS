@@ -9,6 +9,8 @@ import (
 
 	"github.com/thatSFguy/modern_Motorola_RSS/archive"
 	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+
+	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
 func load(t *testing.T, path string) *archive.Archive {
@@ -30,10 +32,7 @@ func load(t *testing.T, path string) *archive.Archive {
 // serial number, so they are not in the repo: set MRSS_RSS_ARCHIVES to
 // a folder holding MREAD and the others.
 func TestRadioWideMatchesRSS(t *testing.T) {
-	dir := os.Getenv("MRSS_RSS_ARCHIVES")
-	if dir == "" {
-		t.Skip("MRSS_RSS_ARCHIVES not set")
-	}
+	dir := testenv.Dir(t, "MRSS_RSS_ARCHIVES")
 	base := load(t, filepath.Join(dir, "MREAD"))
 	files, _ := filepath.Glob(filepath.Join(dir, "M*"))
 	n := 0
@@ -124,10 +123,7 @@ func same(t *testing.T, name string, got, want []byte) {
 // TestModesMatchRSS replays RSS 3.2's Add, Delete and Copy on the Mode
 // screen; see TestRadioWideMatchesRSS for MRSS_RSS_ARCHIVES.
 func TestModesMatchRSS(t *testing.T) {
-	dir := os.Getenv("MRSS_RSS_ARCHIVES")
-	if dir == "" {
-		t.Skip("MRSS_RSS_ARCHIVES not set")
-	}
+	dir := testenv.Dir(t, "MRSS_RSS_ARCHIVES")
 	cases := []struct {
 		base, want string
 		do         func(*codeplug.Codeplug) error
