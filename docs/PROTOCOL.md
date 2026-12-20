@@ -67,6 +67,7 @@ RSS reads the radio first (as above), then:
 - What RSS does if a write frame is not acked; the capture has none.
 - How RSS's own check of the result works, if any: it did not read the
   codeplug back after writing. Read it back yourself (`mrss read`).
-- The archive's model number: RSS writes it in the trailer, but how it is
-  derived from the codeplug is not decoded. mrss knows the bytes 0x0A–0x0C
-  seen with three models, and otherwise asks for `-model`.
+- Whether other models (UHF M1225, P1225, R1225) read and write the
+  same way: untried. mrss refuses them on the cable until a capture of RSS
+  shows it (MODELS.md). The archive's model number now comes from RSS's
+  model table, keyed by codeplug bytes 0x0A–0x0C (MODELS.md).

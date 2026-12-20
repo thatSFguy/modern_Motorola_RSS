@@ -1,5 +1,8 @@
 # M1225 VHF codeplug
 
+Other 1225 models (UHF M1225, P1225, R1225): see MODELS.md for how RSS
+identifies them, their bands, and how their synthesizer words differ.
+
 What this tool knows about the 640-byte codeplug of an M43… (VHF,
 150–174 MHz) M1225. Each item says how it was established.
 

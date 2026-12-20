@@ -1,0 +1,226 @@
+# Radius 1225 models
+
+What mrss knows about each model of the 1225 family, and how. Every fact
+is marked:
+
+- **CONFIRMED**: seen in an archive RSS 3.2 saved (byte for byte, in a
+  test) or on RSS's screen.
+- **FROM THE DLL**: read from 1225RSS.DLL (RSS 3.2, 2000-03-31) by static
+  disassembly; RSS has not been seen doing it. Offsets are seg:offset as in
+  ARCHIVE.md; DGROUP is segment 8.
+- **GUESSED**: neither; said so to be checked.
+
+No P1225, R1225 or UHF M1225 radio has been on the bench. Everything here
+is about files; nothing has been read from or written to such a radio.
+
+## What mrss does with each model
+
+| Model | Files: show | Files: edit | Radio read/write |
+|---|---|---|---|
+| M1225 VHF M43DGC90J2AA | yes | yes | yes (tested on a radio) |
+| M1225, other bands and the 4-channel E models (M33…, M34…, M44…) | yes | yes | refused (`read -untested` saves a read for a first test) |
+| P1225 (P93…, P94…) | yes, with a note | refused: its own Mode fields and Battery Options are not decoded | refused |
+| R1225 (M43GRC…, M44GRC…, M03/M04GRC…) | yes, with a note | refused: its own Mode fields and repeater settings are not decoded | refused |
+
+`mrss show` on a P1225 or R1225 prints the frequencies (right: confirmed
+below) and the rest of the codeplug read as an M1225's, which may be wrong.
+
+## How RSS tells the models apart (CONFIRMED)
+
+By codeplug bytes 0x0A–0x0C, not by the model number in the archive
+trailer. DEFINERADIO (seg3:176e) switches on them; the model table
+(DGROUP 0x19d8, 28 bytes a row: byte 0x0C, a display index, byte 0x0B,
+byte 0x0A, then far pointers to the model number, product, band label,
+channel count and power range) maps them to the trailer's model number.
+RSS's status bar shows "Radius P1225" or "Radius R1225" for archives
+whose bytes say so, and it opened archives made by changing only these
+bytes (and the trailer) of an M43 or an R1225 archive: an M44DGC90J2AA, an
+M33DGC90J1AA and an M43GRC90C2AA. It then held them to the new model's
+band.
+
+| Byte | Meaning |
+|---|---|
+| 0x0A | Codeplug kind: 0x0C M1225 20/24 channels, 0x11 M1225 4 channels, 0x0E P1225 LED, 0x0D P1225 LCD, 0x0F R1225 |
+| 0x0B | Model within the kind (the table below) |
+| 0x0C | Product: '1' M1225, '2' P1225, '3' R1225 (RSS reads this byte first when it reads a radio: PROTOCOL.md) |
+
+## The model table (FROM THE DLL)
+
+"Band" is what RSS enforces (seg2:329c, picked by DEFINERADIO); "label"
+is what RSS shows. They differ for some portables and repeaters: RSS
+enforces the wider band.
+
+| Model | 0x0A 0x0B 0x0C | Product | Label | Band enforced | Channels | Power (W) |
+|---|---|---|---|---|---|---|
+| M33DGC90J1AA | 0C 01 31 | M1225 | 136–160 | 136–160 | 20/24 | 10–25 |
+| M43DGC90J2AA | 0C 02 31 | M1225 | 150–174 | 150–174 | 20/24 | 25–40 |
+| M44DGC90J2AA | 0C 03 31 | M1225 | 450–474 | 450–474 | 20/24 | 25–40 |
+| M44DGC90J4AA | 0C 04 31 | M1225 | 470–494 | 470–494 | 20/24 | 25–40 |
+| M44DGC90J5AA | 0C 05 31 | M1225 | 490–514 | 490–514 | 20/24 | 25–35 |
+| M33DGC90J2AA | 0C 0A 31 | M1225 | 150–174 | 150–174 | 20/24 | 10–25 |
+| M34DGC90J2AA | 0C 0B 31 | M1225 | 450–474 | 450–474 | 20/24 | 10–25 |
+| M43DGC90E2AA | 11 06 31 | M1225 | 150–174 | 150–174 | 4 | 25–40 |
+| M33DGC90E2AA | 11 07 31 | M1225 | 150–174 | 150–174 | 4 | 10–25 |
+| M44DGC90E2AA | 11 08 31 | M1225 | 450–474 | 450–474 | 4 | 25–40 |
+| M34DGC90E2AA | 11 09 31 | M1225 | 450–474 | 450–474 | 4 | 10–25 |
+| P94ZPC90A1AA | 0E 01 32 | P1225 LED | 136–160 | 136–160 | 2 | 1–5 |
+| P93ZPC90A2AA | 0E 02 32 | P1225 LED | 150–174 | 150–174 | 2 | 1–5 |
+| P94ZPC90A2AA | 0E 03 32 | P1225 LED | 450–470 | 450–470 | 2 | 1–4 |
+| P94ZPC90A3AA | 0E 04 32 | P1225 LED | 470–494 | 470–494 | 2 | 1–4 |
+| P94ZPC90A4AA | 0E 05 32 | P1225 LED | 490–514 | 490–514 | 2 | 1–4 |
+| P93ZRC90A2AA | 0E 10 32 | P1225 LED | 150–174 | 150–174 | 2 | 1–5 |
+| P94ZRC90A2AA | 0E 11 32 | P1225 LED | 450–470 | 450–470 | 2 | 1–4 |
+| P94ZPC90C1AA | 0E 06 32 | P1225 LED | 136–160 | 136–160 | 16 | 1–5 |
+| P93ZPC90C2AA | 0E 07 32 | P1225 LED | 150–174 | 150–174 | 16 | 1–5 |
+| P94ZPC90C2AA | 0E 08 32 | P1225 LED | 450–470 | 450–470 | 16 | 1–4 |
+| P94ZPC90C3AA | 0E 09 32 | P1225 LED | 470–494 | 470–494 | 16 | 1–4 |
+| P94ZPC90C4AA | 0E 0A 32 | P1225 LED | 490–514 | 490–514 | 16 | 1–4 |
+| P93ZRC90C2AA | 0E 12 32 | P1225 LED | 150–174 | 150–174 | 16 | 1–5 |
+| P94ZRC90C2AA | 0E 13 32 | P1225 LED | 450–470 | 450–470 | 16 | 1–4 |
+| P94ZPD90C1AA | 0D 0B 32 | P1225 LCD | 136–160 | 136–160 | 16 | 1–5 |
+| P93ZPD90C2AA | 0D 0C 32 | P1225 LCD | 150–174 | 150–174 | 16 | 1–5 |
+| P94ZPD90C2AA | 0D 0D 32 | P1225 LCD | 450–470 | 450–470 | 16 | 1–4 |
+| P94ZPD90C3AA | 0D 0E 32 | P1225 LCD | 470–490 | 470–494 | 16 | 1–4 |
+| P94ZPD90C4AA | 0D 0F 32 | P1225 LCD | 490–510 | 490–514 | 16 | 1–4 |
+| P93ZRD90C2AA | 0D 14 32 | P1225 LCD | 150–174 | 150–174 | 16 | 1–5 |
+| P94ZRD90C2AA | 0D 15 32 | P1225 LCD | 450–470 | 450–470 | 16 | 1–4 |
+| M43GRC90C1AA | 0F 01 33 | R1225 | 136–162 | 136–160 | 16 | 25–50 |
+| M43GRC90C2AA | 0F 02 33 | R1225 | 146–174 | 146–174 | 16 | 25–50 |
+| M44GRC90C2AA | 0F 03 33 | R1225 | 444–474 | 444–474 | 16 | 25–45 |
+| M44GRC90C4AA | 0F 04 33 | R1225 | 465–495 | 470–494 | 16 | 25–45 |
+| M44GRC90C5AA | 0F 05 33 | R1225 | 490–520 | 490–514 | 16 | 25–45 |
+| M03GRC90C2AA | 0F 06 33 | R1225 | 146–174 | 146–174 | 16 | 1–10 |
+| M04GRC90C2AA | 0F 07 33 | R1225 | 444–474 | 444–474 | 16 | 1–10 |
+
+Notes:
+
+- The channel count is DEFINERADIO's (global 0x58): for 0x0C mobiles
+  (20 or 24) from Radio Wide's maximum channels, else fixed. RSS's
+  product strings call the 0x11 mobiles "4CH-M1225".
+- Three 136–160 MHz portables are listed as P94… (the others' third
+  character is 3 for VHF, 4 for UHF). That is the DLL's text.
+- Band 7 (420–525) and band 8 (100–300, DEFINERADIO's fallback for bytes
+  it does not know) belong to no model.
+- Out of band: RSS refused 446.000 MHz on an M34DGC90E2AA with "not within
+  this radio's frequency range" (CONFIRMED). mrss refuses outside the band
+  for every model except the VHF M1225s, where it keeps taking 136–174 MHz
+  (with a warning outside the band) as before.
+
+## Synthesizer words
+
+All models use the fractional word in CODEPLUG.md for transmit, and all
+but the R1225 for receive.
+
+- **Prescaler** (FROM THE DLL, seg2:1e2e; CONFIRMED for 4, 8 and 12): RSS
+  picks P by the synthesized frequency f: P 1 below 70 MHz, 4 (bit 19 set)
+  below 180, 8 below 321.6, 12 below 600, else 16. Decoding maps bit 19
+  through the band's nibble pair (0x48 on VHF, 0xCC on UHF: seg2:329c,
+  seg2:27fc), so on UHF P is 12 either way, and RSS stores bit 19 clear.
+- **A and B** (FROM THE DLL, seg2:1ee2; CONFIRMED on UHF): with
+  q, r = (k + 6) div P, (k + 6) mod P, k = floor(f / reference):
+  B = 16 − r, A = 33 − q; when r = 0, B = 16 − P and A = 34 − q. For
+  P = 4 and 8 this is the formula mrss used before.
+- **Receive LO** (CONFIRMED): VHF LO = RX + 44.85 MHz; UHF LO = RX −
+  44.85 MHz (seg2:2b5f adds or subtracts by band). CHANGEIF (seg3:16d2)
+  can also set 45.1 or 45.15 MHz (FROM THE DLL); no archive seen needs it.
+- **Reference and step**: chosen as for the VHF M1225 (pickRef); every
+  UHF word on hand re-encodes to the same bytes (CONFIRMED, below).
+
+### R1225 receive word: integer-N (CONFIRMED)
+
+RSS shows 450.00000 MHz for the R1225 training archive's receive word
+01 FA 70, which the fractional formula reads as 344.78 MHz. The DLL has a
+second word format (decoder seg2:2904 → seg2:2b8a, encoder seg2:2278),
+used for the receive word when the synthesizer's field 0x36 is 1:
+
+    bits 23–22  step code: 6.25, 5, 3.75, 2.5 kHz
+    bit  20     prescaler: 64 when set, 128 when clear
+    bits 18–8   N (11 bits)
+    bits 7–1    A
+    bits 21, 19, 0: kept from the old word
+
+    LO = (N × P + A) × step
+    VHF: LO = RX + 44.85 MHz, P = 64; UHF: LO = RX − 44.85 MHz, P = 128
+
+The step is the first of 6.25, 5, 3.75, 2.5 kHz that divides the LO;
+A = (LO/step) mod P, N = (LO/step) div P. RSS saves of an R1225 UHF
+(M44GRC90C2AA, 4 retunes) and of an archive changed to an R1225 VHF
+(M43GRC90C2AA, 2 retunes) match mrss byte for byte, except byte 13 below.
+Where the DLL sets field 0x36 was not found; mrss sets it for every R1225
+(GUESSED for M43GRC90C1AA, M44GRC90C4AA/C5AA, M03/M04GRC90C2AA, which
+were not tried).
+
+### VCO steering codes
+
+Byte 11 bits 0–2 (and byte 13 bits 0–2 for the talkaround entry) hold a
+code from a table per band (DGROUP 0x216–0x626, chosen at seg2:2d86): ten
+ranges, codes 0 0 1 2 3 4 5 6 7 7.
+
+| Band | Ranges (MHz) | How sure |
+|---|---|---|
+| 136–160 | 131.0, 133.6, 137.2, 140.8, 144.4, 148.0, 151.6, 155.2, 158.8, 162.41, 170.0 | FROM THE DLL |
+| 150–174 | 145.0 … 176.41, 184.0 (the M43's) | CONFIRMED |
+| 450–470, 450–474 | 445.0, 447.6, 451.2, 454.8, 458.4, 462.0, 465.6, 469.2, 472.8, 476.41, 484.0 | CONFIRMED (UHF M1225 saves) |
+| 470–494 | 465.0 … 496.41, 504.0 (450 table + 20) | FROM THE DLL |
+| 490–514 | 485.0, 497.6 … 526.41, 524.0 (the last range is empty in the DLL) | FROM THE DLL |
+| R1225 146–174 | 140, 144, 148 … 172, 176.81, 180.8 | FROM THE DLL |
+| R1225 444–474 | 445.0 (empty), 441.85, 446.15, 450.45 … 476.25, 480.5 | CONFIRMED (TX codes 4 and 7) |
+
+### R1225 byte 13 (not decoded)
+
+On the R1225, RSS rewrites the low bits of byte 13 when the receive
+frequency changes: 01 for 444.005, 446.15 and 450 MHz, 04 for 467.5625
+MHz. It is not the VCO table above; see "R1225 byte 13 samples" below for
+the points collected. mrss leaves the byte alone, so retuning an R1225's
+receive frequency is not yet byte-exact. This is one reason the R1225
+stays read-only.
+
+## Screens that differ (CONFIRMED, RSS 3.2 screenshots)
+
+- **M1225, every band**: the same Mode screen as the M43 (RX/TX
+  frequency, squelch, signalling, Phone Sys, Local/Distance, TX inhibit,
+  X-Pand, Selcall, Power).
+- **P1225**: Mode adds Channel Type (Scan / Conventional; not on the
+  2-channel A models), Auto Power Adjust, VOX and Battery Saver, and drops
+  Local/Distance. RSS has a Battery Options screen (F3: battery type,
+  battery offset, low battery, VOX side voice, per the EXE's labels).
+  Saving a P1225 with a phone list but no DTMF/Phone system on a mode, RSS
+  warns that the phone repertoire will not work, as it does for the M1225.
+- **R1225**: Mode shows a two-character Alias text box instead of Display
+  Type, a per-mode Time Out Timer, no Phone Sys and no Local/Distance; TX
+  Inhibit is greyed. Per the EXE's labels, the repeater has CWID (interval,
+  operation, signalling, frequency), repeater/base station audio modes,
+  hang time, gain and knockdown settings, none decoded.
+
+The mode record is 15 bytes on all of them (blocks parse the same), and
+bytes 1–12 hold the same frequency and squelch fields (the P1225 training
+archive's TPL 107.2 Hz reads as on the M1225). Which bits of bytes 0, 13
+and 14 hold the P1225's and R1225's extra fields is not known.
+
+## Proof
+
+- `TestModelsMatchRSS` (MRSS_RSS_MODELS): RSS 3.2 saves, each one mode
+  retuned from a base archive; mrss's SetFreq must give the same codeplug
+  from 0x13 to the end. UHF M1225 (M34DGC90E2AA, M44DGC90J2AA), VHF M1225
+  (M33DGC90J1AA), P1225 (P94ZPD90C2AA, P93ZRC90A2AA), R1225 (M44GRC90C2AA,
+  M43GRC90C2AA).
+- `TestWordsRoundTrip` (MRSS_ARCHIVES, MRSS_RSS_ARCHIVES, MRSS_RSS_MODELS):
+  every receive and transmit word in every archive on hand re-encodes to
+  the stored bytes: the bench M43s, RSS saves of a real UHF M44DGC90E2AA,
+  and Motorola's training archives shipped with RSS (M1225 UHF, three
+  P1225s, an R1225). Words outside the model's band are skipped: one
+  P1225 training archive holds 237.05/309.95 MHz on a VHF portable,
+  which RSS shows but would not store.
+- `TestUHFSynth`: a synthetic UHF M1225 with FRS/GMRS channel 1; RSS
+  stored 82 64 91 for a 462.5625 MHz receive frequency.
+
+## What a radio must show (before mrss reads or writes these models)
+
+- Read: does RSS read a P1225/R1225/UHF M1225 the same way (0x2D80–0x2FFF,
+  same commands, same 0x103F byte)? Capture RSS reading one, then
+  `mrss read -untested` must match RSS's archive byte for byte.
+- Write: which ranges RSS writes for each model (the M43's is 0x2DBA–0x2FFF;
+  the P1225 and R1225 may differ), and whether the same "verifying radio"
+  checks run. Capture an RSS write first; mrss refuses until then.
+- The repeater's byte 13, and the P1225's and R1225's own Mode fields, by
+  the one-change-per-save method.

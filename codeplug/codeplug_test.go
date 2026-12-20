@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/thatSFguy/modern_Motorola_RSS/archive"
@@ -600,6 +601,9 @@ func TestWordsRoundTrip(t *testing.T) {
 		}
 		files, _ := filepath.Glob(filepath.Join(dir, "*"))
 		for _, f := range files {
+			if strings.HasPrefix(filepath.Base(f), "MS") {
+				continue // a base made by changing model bytes: its words are another band's
+			}
 			b, err := os.ReadFile(f)
 			if err != nil || len(b) != archive.Size {
 				continue

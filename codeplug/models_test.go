@@ -95,6 +95,10 @@ func TestUHFSynth(t *testing.T) {
 	}
 }
 
+// oracle lists the archives RSS 3.2 saved for other models. MS… bases
+// are an M43's or R1225's archive with only the model bytes changed; RSS
+// opened them as the new model. The rest are as below.
+//
 // oracle lists the archives RSS 3.2 saved for other models: each has one
 // mode retuned from its base. Set MRSS_RSS_MODELS to the folder holding
 // them (they carry serial numbers, so they are not in the repo).
@@ -102,8 +106,8 @@ var oracle = map[string]string{
 	"MU1": "MM34", "MU2": "MM34", "MU4": "MM34", "MU5": "MM34", "MU6": "MM34",
 	"MRU1": "MR44", "MRU2": "MR44", "MRU3": "MR44", "MRU4": "MR44",
 	"MPU1": "MPD", "MPU2": "MPD", "MPV3": "MP93", "MPV4": "MP93",
-	"MJ3": "MSM44", "MJ4": "MSM44", "MRV1": "MSR43", "MRV2": "MSR43",
-	"MK2": "MSM33",
+	"MJ5": "MSJ44", "MJ6": "MSJ45", "MRV1": "MSR43", "MRV2": "MSR43",
+	"MK3": "MSJ33",
 }
 
 // TestModelsMatchRSS retunes each base as RSS did, to the frequencies RSS
@@ -130,6 +134,12 @@ func TestModelsMatchRSS(t *testing.T) {
 		}
 		m := cw.Modes()[0]
 		if err := c.SetFreq(0, m.RX, m.TX); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		// RSS stores the squelch codes it shows on every save: a training
+		// archive's TPL code made by an older RSS is rounded anew.
+		if err := c.SetSquelch(0, m.RXSq, m.TXSq); err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
