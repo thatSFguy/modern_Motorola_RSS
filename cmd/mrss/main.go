@@ -66,7 +66,7 @@ const usage = `usage:
   mrss read [-v] [-model M] PORT OUT   read a radio into a new RSS archive (read only)
   mrss ui [-addr 127.0.0.1:8225] [-open=false] [-sim] [ARCHIVE]   edit in a browser (opened for you), modelled on RSS
   mrss dump ARCHIVE              the plain codeplug as hex
-  mrss decrypt ARCHIVE OUT       write the plain 700-byte archive
+  mrss decrypt ARCHIVE OUT       write the plain archive (700 bytes; GM300 family: 2560)
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)
 `
 
@@ -84,6 +84,13 @@ func main() {
 		os.Exit(2)
 	}
 	args := os.Args[2:]
+	if ok, err := gm300Cmd(os.Args[1], args); ok {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mrss:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	var err error
 	switch os.Args[1] {
 	case "info":
@@ -155,10 +162,10 @@ func load(p string) (*archive.Archive, error) {
 }
 
 // notYet replaces a decode error with the file's family, when it is one
-// mrss recognises but does not support yet.
+// mrss recognises but cannot edit yet.
 func notYet(b []byte, err error) error {
 	if f := archive.Identify(b); f != "" {
-		return fmt.Errorf("this is %s, which mrss does not support yet (see the README's radio table)", f)
+		return fmt.Errorf("this is %s, which mrss can only decode so far (info, dump, decrypt, encrypt; see the README's radio table)", f)
 	}
 	return err
 }
@@ -180,7 +187,12 @@ func dump(args []string) error {
 	if err != nil {
 		return err
 	}
-	b := a.Codeplug[:]
+	hexDump(a.Codeplug[:])
+	return nil
+}
+
+// hexDump prints b as rows of 16 bytes with their offset and ASCII.
+func hexDump(b []byte) {
 	for o := 0; o < len(b); o += 16 {
 		row := b[o:min(o+16, len(b))]
 		txt := make([]byte, len(row))
@@ -192,7 +204,6 @@ func dump(args []string) error {
 		}
 		fmt.Printf("%03x: % x  %s\n", o, row, txt)
 	}
-	return nil
 }
 
 func decrypt(args []string) error {

@@ -39,7 +39,7 @@ func Decode(b []byte) (*Archive, error) {
 	a := new(Archive)
 	copy(a.Codeplug[:], b[:CodeplugSize])
 	copy(a.Trailer[:], b[CodeplugSize:])
-	scramble(a.Codeplug[:], false)
+	Scramble(a.Codeplug[:], false)
 	if got, want := a.Codeplug[sumAt], headerSum(a.Codeplug[:]); got != want {
 		return nil, fmt.Errorf("header checksum is %#02x, want %#02x: not a 1225 archive, or damaged", got, want)
 	}
@@ -55,7 +55,7 @@ func (a *Archive) Encode(key byte) []byte {
 	a.Codeplug[sumAt] = headerSum(a.Codeplug[:])
 	out := make([]byte, Size)
 	copy(out, a.Codeplug[:])
-	scramble(out[:CodeplugSize], true)
+	Scramble(out[:CodeplugSize], true)
 	copy(out[CodeplugSize:], a.Trailer[:])
 	return out
 }
@@ -98,13 +98,15 @@ func headerSum(cp []byte) byte {
 	return -s
 }
 
-// scramble runs RSS's cipher over cp in place. Byte i (from 10 on, all
+// Scramble runs RSS's cipher over cp in place, encrypting or decrypting.
+// The GM300 RSS (DOS) uses the same cipher with the same key bytes, so
+// package gm300 shares it. Byte i (from 10 on, all
 // but the key byte) is XORed with the low byte of a running key k; after
 // each byte k becomes (rand() + plain + k) % 256, computed in signed
 // 16-bit arithmetic with C's truncating division, exactly as the DLL's
 // "cwd; idiv" does. rand is Microsoft C's, seeded with 1. The key byte
 // takes part in the running key but is stored plain.
-func scramble(cp []byte, encrypt bool) {
+func Scramble(cp []byte, encrypt bool) {
 	key := cp[keyAt]
 	if key == 0 {
 		return
