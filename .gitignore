@@ -5,6 +5,9 @@
 *.EXE
 *.DLL
 *.HLP
+*.OVL
+*.MDF
+*.zip
 MRSS/
 # Radio archives contain serial numbers: keep them out unless chosen on purpose.
 /archives/
