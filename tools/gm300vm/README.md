@@ -1,0 +1,43 @@
+# gm300vm: the GM300 RSS in a DOS VM, as an oracle
+
+mrss learns the GM300 codeplug by making the GM300 RSS (R05.00.00, DOS) save
+it, as tools/rssvm does for the 1225 RSS. Findings: docs/gm300/CODEPLUG.md;
+test: `MRSS_GM300_ORACLE=$PWD/archives/gm300-oracle go test ./gm300`.
+
+Nothing of Motorola's is here. Set up once, in the gitignored archives/gm300vm:
+
+- QEMU: the copy unpacked for the 1225 VM (tools/rssvm/README.md).
+- `FD13LITE.img`: from freedos.org's FD13-LiteUSB.zip. It boots live; the
+  disk is a snapshot, so nothing is installed or written to it.
+- `rss/`: a copy of the GM300 RSS folder. It is drive D:, writable through
+  QEMU's virtual FAT; do not change files there while the VM runs.
+
+Then:
+
+    tools/gm300vm/boot.sh &
+    python3 -I tools/gm300vm/gm.py "start()" "screen()"
+
+`start()` gets past the FreeDOS installer and starts the RSS. The QMP socket
+takes one client at a time: do not read the screen while a batch runs.
+
+## Scripts
+
+- `gm.py`: screen reading (VGA text memory), keys, and RSS steps: load an
+  archive, save one into a folder of its own (`save_to`), open a screen,
+  `exp()` to save one change and log it to archives/gm300-oracle/log.jsonl.
+- `batch_*.py`: one change per save, per screen.
+- `variants.py`, `probe_mode.py`, `probe_report.py`: reverse mapping (step
+  4.2): change one byte of the mode record in a copy, fix its checksum,
+  open each in RSS and read what its screen shows.
+- `cpdiff.py`: which plain bytes differ between two saves.
+
+## Rules
+
+- Never press F2 SERVICE on the main menu (alignment), nor F8 (PROGRAM
+  Radio) on the GET/SAVE menu. The scripts wait for each screen before a key.
+- RSS saves under the radio's serial: save into a separate folder each time
+  (`save_to`). Each folder RSS reads needs a copy of GM300.DBF, or RSS
+  says it is empty.
+- RSS runs out of DOS memory after about 40 loads; the batches restart it
+  every 20.
+- Saved archives carry the sample radio's serial: they stay in archives/.

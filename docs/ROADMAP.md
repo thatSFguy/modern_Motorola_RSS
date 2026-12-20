@@ -28,6 +28,8 @@ has not been tried on a Mac.
    bench radio.
 3. The radio may check more than RSS's block sums: read CHECKCHECKSUMS
    before trusting writes of layouts RSS never made.
+4. Other models and families: docs/MODELS.md (P1225, R1225, other M1225
+   bands), docs/gm300/ (GM300 family) and the CDM750/1250 (not started).
 
 ## UI
 

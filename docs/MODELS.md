@@ -218,6 +218,13 @@ and 14 hold the P1225's and R1225's extra fields is not known.
   P1225s, an R1225). Words outside the model's band are skipped: one
   P1225 training archive holds 237.05/309.95 MHz on a VHF portable,
   which RSS shows but would not store.
+- `TestR1225RxWord` (no env var: runs in `make check`): the 14 R1225
+  receive words and byte 13 values from those saves, copied as numbers,
+  decoded and re-encoded. The byte 13 edges between them are not pinned.
+- `TestReadRefusesUntested`, `TestWriteRefusesUntested`,
+  `TestUIRefusesUntested` (cmd/mrss, the radio simulator): `mrss read`,
+  `mrss write` and the UI refuse a model not tried on a radio, before
+  writing anything; `read -untested` saves the read.
 - `TestUHFSynth`: a synthetic UHF M1225 with FRS/GMRS channel 1; RSS
   stored 82 64 91 for a 462.5625 MHz receive frequency.
 

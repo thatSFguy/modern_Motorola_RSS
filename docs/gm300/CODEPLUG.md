@@ -79,9 +79,11 @@ frequencies that are only on the 6.25 kHz step.
 
 ## Code
 
-`gm300/mode.go` decodes and sets the confirmed fields. `MRSS_GM300_ORACLE=
-archives/gm300-oracle go test ./gm300` applies each change to RSS's base
-save and must match the file RSS saved, byte for byte (key aside).
+`gm300/mode.go` decodes and sets the confirmed fields.
+`MRSS_GM300_ORACLE=$PWD/archives/gm300-oracle go test ./gm300` applies each
+change to RSS's base save and must match the file RSS saved, byte for byte
+(key aside). `mode_unit_test.go` runs without the saves, on a synthetic
+mode built as RSS stores one.
 
 ### Other screens (one change per save, CONFIRMED moves; meaning INFERRED)
 
