@@ -125,7 +125,10 @@ def load_base(p='D:\\ARCHIVE'):
     if 'Path Does Not Exist' not in text():
         keys('f2'); wait('Enter Path Name'); time.sleep(0.5)
     path(p); wait('RADIO SERIAL NUMBERS'); time.sleep(1)
-    keys('f8'); wait('GET / SAVE MENU'); time.sleep(1)
+    keys('f8'); wait('GET / SAVE MENU|Error Number')
+    if 'Error Number' in text():
+        raise SystemExit('RSS refused the archive')
+    time.sleep(1)
 
 
 def save_to(p):
