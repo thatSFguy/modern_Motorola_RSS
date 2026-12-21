@@ -230,10 +230,12 @@ The loop: `mrss read PORT MNOW`; edit a copy (`mrss tot`, `mrss narrow`,
 `mrss ui`...); `mrss write PORT MNEW`. RSS can still open every file
 mrss saves, so you can check anything there first.
 
-## Where the knowledge comes from
+## No Motorola software here
 
-All of it comes from reading `1225RSS.DLL`, the C part of RSS; `1225.EXE`
-is Visual Basic 4 and holds only the screens. Byte layouts are checked
-against archives that RSS saved from real radios. None of Motorola's files
-are in this repo, and none should be added: bring your own copy of RSS to
-compare against.
+mrss is an independent program. This repo and its downloads contain no
+Motorola software, code or manuals, and none can be supplied: please don't
+ask for RSS or attach it to an issue. mrss does not need it to run.
+
+This project is not affiliated with or endorsed by Motorola. Motorola, Radius
+and the radio names are trademarks of their owners, and RSS is Motorola's
+copyrighted software. They are named here only to say what mrss works with.
