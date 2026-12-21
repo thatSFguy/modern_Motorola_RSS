@@ -8,31 +8,27 @@ import (
 	"github.com/thatSFguy/modern_Motorola_RSS/gm300"
 )
 
-// gm300Cmd runs the commands that work on GM300-family archives (info,
-// dump, decrypt, encrypt) when their first file is one. It reports false
+// gm300Cmd runs the commands that work on GM300-family archives (info, show,
+// dump, decrypt, encrypt and gm300Edits) when their first file is one. It reports false
 // for anything else, which then goes to the 1225 code as before.
 func gm300Cmd(cmd string, args []string) (bool, error) {
-	switch cmd {
-	case "info", "dump", "decrypt", "encrypt":
-	default:
-		return false, nil
-	}
 	if len(args) == 0 {
 		return false, nil
 	}
 	if st, err := os.Stat(args[0]); err != nil || st.Size() != gm300.Size {
 		return false, nil
 	}
-	load := func(p string) (*gm300.Archive, error) {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
+	load := gmLoad
+	if f := gm300Edits[cmd]; f != nil {
+		if len(args) < 2 {
+			return true, fmt.Errorf("%s needs ARCHIVE and OUT", cmd)
 		}
-		a, err := gm300.Decode(b)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
-		}
-		return a, nil
+		return true, gmEdit(args[0], args[1], func(a *gm300.Archive) error { return f(a, args[2:]) })
+	}
+	switch cmd {
+	case "info", "show", "dump", "decrypt", "encrypt":
+	default:
+		return false, nil
 	}
 	switch cmd {
 	case "info":
@@ -44,6 +40,12 @@ func gm300Cmd(cmd string, args []string) (bool, error) {
 			fmt.Printf("%s\n  family  GM300 (GM300 RSS: GM300, M10, M120, M130, GR300)\n  serial  %s\n", p, a.Serial())
 		}
 		return true, nil
+	case "show":
+		a, err := load(args[0])
+		if err != nil {
+			return true, err
+		}
+		return true, gmShow(a)
 	case "dump":
 		a, err := load(args[0])
 		if err != nil {

@@ -87,7 +87,7 @@ func run(argv []string) int {
 		return 0
 	}
 	if len(argv) < 2 && argv[0] != "ui" {
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, usage+gm300Usage)
 		return 2
 	}
 	args := argv[1:]
@@ -151,7 +151,7 @@ func run(argv []string) int {
 	case "encrypt":
 		err = encrypt(args)
 	default:
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprint(os.Stderr, usage+gm300Usage)
 		return 2
 	}
 	if err != nil {
@@ -173,11 +173,11 @@ func load(p string) (*archive.Archive, error) {
 	return a, nil
 }
 
-// notYet replaces a decode error with the file's family, when it is one
-// mrss recognises but cannot edit yet.
+// notYet replaces a 1225 decode error with the file's family, when it is
+// another one.
 func notYet(b []byte, err error) error {
 	if f := archive.Identify(b); f != "" {
-		return fmt.Errorf("this is %s, which mrss can only decode so far (info, dump, decrypt, encrypt; see the README's radio table)", f)
+		return fmt.Errorf("this is %s, which this command does not work on (run mrss alone for the ones that do)", f)
 	}
 	return err
 }

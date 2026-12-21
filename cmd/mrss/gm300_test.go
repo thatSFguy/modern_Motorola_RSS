@@ -32,8 +32,8 @@ func TestGM300Cmd(t *testing.T) {
 	if !bytes.Equal(b1, b2) {
 		t.Errorf("decrypt then encrypt with the same key changed the file")
 	}
-	if ok, _ := gm300Cmd("show", []string{orig}); ok {
-		t.Errorf("show should not be taken by the GM300 code")
+	if ok, _ := gm300Cmd("phones", []string{orig}); ok {
+		t.Errorf("phones should not be taken by the GM300 code")
 	}
 }
 
