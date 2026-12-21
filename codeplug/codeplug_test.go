@@ -415,8 +415,17 @@ func TestTalkaroundRoundTrip(t *testing.T) {
 	if err := c.SetRadioWide(w); err != nil {
 		t.Fatal(err)
 	}
+	// RSS leaves each mode's VCO code in byte 13 (TestRadioWideMatchesRSS).
+	for i, m := range c.Modes() {
+		o := 0x6f + 15*i + 13
+		if img[o]&7 != bands[2].vcoCode(m.RX) {
+			t.Errorf("mode %d: byte 13 is %#02x after Talkaround", i+1, img[o])
+		}
+		img[o] = img[o]&^7 | orig[o]&7
+	}
+	img[0x6e] = orig[0x6e]
 	if !bytes.Equal(img, orig) {
-		t.Error("removing Talkaround did not restore the codeplug")
+		t.Error("removing Talkaround changed more than the VCO bits")
 	}
 }
 

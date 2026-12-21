@@ -21,7 +21,15 @@ The floppy's root folder holds 224 files at most; RSS then cannot save,
 and says nothing. The batches call `floppy.make_room()` before each save,
 which swaps in a pruned copy (bases and files not yet copied out) over
 QMP and keeps the full image as `r1225-full-<time>.img`. A save that does
-not reach the floppy stops the batch (`check()`).
+not reach the floppy stops the batch (`check()`). `make check-tools` tests
+this on a made-up image, without a VM (needs python3 and 7z).
+
+`batch_m1225.py` makes every save that `MRSS_RSS_ARCHIVES` needs beyond the
+bases: about 80, 35 s each. Two VMs can share the work:
+
+    V2=$PWD/archives/vm2; mkdir -p $V2; ln -s ../vm/qemu ../vm/win98.vhd $V2/
+    cp archives/vm/floppy.img $V2/floppy.img; cp archives/vm/floppy.img $V2/m1225.img
+    RSSVM=$V2 tools/rssvm/boot.sh &
 
 ## RSS against a simulated radio
 

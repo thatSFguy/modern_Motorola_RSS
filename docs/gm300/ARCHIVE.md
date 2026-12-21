@@ -20,13 +20,13 @@ key, byte for byte.
 | 0x00a | 6 | ? | |
 | 0x010 | 1 | Key byte, stored plain. 0 means the file is not scrambled | CONFIRMED |
 | 0x011 | 1 | Header checksum: two's complement of the sum of bytes 0x00-0x10 | CONFIRMED |
-| 0x012-0x087 | 118 | A block of radio data; in both samples its bytes sum to 0 mod 256 | SEEN |
+| 0x012-0x076 | 101 | The radio-wide block; sums to 0 mod 256, check byte 0x76 | CONFIRMED |
+| 0x077-0x087 | 17 | ? | |
 | 0x088-0x1ff | | 0xFF in both samples | SEEN |
-| 0x200-0x26c | | A second block (looks like the codeplug: short records, then 0xFF) | SEEN |
+| 0x200-0x26c | | Modes, signalling, scan, call list and accessory blocks (CODEPLUG.md) | CONFIRMED |
 | 0x26d-0x9ff | | 0xFF in both samples | SEEN |
 
-Nothing past the header is decoded yet: that needs the one-change-per-save
-loop in the RSS. Note the first block holds what looks like per-radio tables
+The blocks are decoded in CODEPLUG.md. The radio-wide block also holds what looks like per-radio tables
 (descending pairs of small numbers, 0x30-0x55); if those are alignment data
 mrss must carry them through unchanged and never edit them.
 

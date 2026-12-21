@@ -1,5 +1,8 @@
 # Radius 1225 models
 
+The format alone, one file per radio: [spec/](spec/README.md) (M1225, P1225,
+R1225). This file records how it was found and proven.
+
 What mrss knows about each model of the 1225 family, and how. Every fact
 is marked:
 

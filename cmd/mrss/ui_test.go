@@ -262,9 +262,11 @@ func TestUIRadio(t *testing.T) {
 	}
 }
 
-// TestUIModeOps adds, re-aliases, copies and deletes modes through the
-// page's endpoints and checks the list of changes follows them.
-func TestUIModeOps(t *testing.T) {
+// laidOutArchive is testArchive with the fields RSS keeps for the layout
+// (used end, block addresses, header check) and the accessory defaults, so
+// that blocks can be added, moved and removed.
+func laidOutArchive(t *testing.T) []byte {
+	t.Helper()
 	b := testArchive(t)
 	a, err := archive.Decode(b)
 	if err != nil {
@@ -286,7 +288,13 @@ func TestUIModeOps(t *testing.T) {
 		s += c
 	}
 	cp[0x6b] = -s
-	b = a.Encode(0x5a)
+	return a.Encode(0x5a)
+}
+
+// TestUIModeOps adds, re-aliases, copies and deletes modes through the
+// page's endpoints and checks the list of changes follows them.
+func TestUIModeOps(t *testing.T) {
+	b := laidOutArchive(t)
 
 	ses := &session{dir: t.TempDir()}
 	if err := ses.open("MTEST", b); err != nil {

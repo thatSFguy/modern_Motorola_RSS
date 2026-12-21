@@ -1,5 +1,8 @@
 # GM300 codeplug (plain archive image)
 
+The format alone: [../spec/GM300.md](../spec/GM300.md). This file records how
+it was found and proven.
+
 Offsets are into the plain 2560-byte image (docs/gm300/ARCHIVE.md). Model
 on the bench: one UHF GM300 (M04 prefix, 450-470 MHz) from the sample
 archives shipped with the RSS. Marks: **CONFIRMED** (seen moving in RSS
@@ -152,6 +155,6 @@ live is not known.
 
 ## Elsewhere
 
-- 0x12-0x87: the radio-wide block (options above), checksum 0x76. It also
+- 0x12-0x76: the radio-wide block (options above), check byte 0x76. It also
   holds what look like per-radio tables (0x30-0x55, alignment?): mrss must
   carry those through untouched.

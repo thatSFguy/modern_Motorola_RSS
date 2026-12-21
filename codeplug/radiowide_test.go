@@ -26,85 +26,109 @@ func load(t *testing.T, path string) *archive.Archive {
 	return a
 }
 
-// TestRadioWideMatchesRSS replays archives RSS 3.2 saved, each with one
-// Radio Wide field changed from MREAD: mrss, told the same settings,
-// must write the same radio-wide bytes. The archives carry a radio's
-// serial number, so they are not in the repo: set MRSS_RSS_ARCHIVES to
-// a folder holding MREAD and the others.
+// wideSaves are RSS 3.2 saves with one Radio Wide field changed from
+// MREAD (tools/rssvm/batch_m1225.py, group wide; MS1 and MT15 are older).
+var wideSaves = []string{
+	"MA0", "MA2", "MAV", "MAM", "MAP", "MB0", "MBV", "MCB0", "MCM", "MNOBTN", // option buttons
+	"MA2C",                      // Talkaround, its CSQ off
+	"MSCN", "MS1", "MUM", "MSU", // scan button, unmute, start-up power
+	"MT15", "MTO0", "MTO255", "MRK", "MHS", // time-out timer, rekey, handset
+	"MGRN", "MCH20", "MMON", "MMO2", "MBD1", "MBD2", "MBD3", // colour, channels, power up, option board
+}
+
+// TestRadioWideMatchesRSS replays wideSaves: mrss, told the settings RSS
+// shows, must write the same codeplug. The archives carry a radio's serial
+// number, so they are not in the repo: set MRSS_RSS_ARCHIVES to a folder
+// holding MREAD and the others. A save that is missing fails the test.
 func TestRadioWideMatchesRSS(t *testing.T) {
 	dir := testenv.Dir(t, "MRSS_RSS_ARCHIVES")
 	base := load(t, filepath.Join(dir, "MREAD"))
-	files, _ := filepath.Glob(filepath.Join(dir, "M*"))
-	n := 0
-	for _, f := range files {
-		switch filepath.Base(f) {
-		case "MREAD", "MA2R", "MADD", "MADD6", "MADDC", "MDEL", "MCPY", "MTADD", "MTDEL", "MALIAS", "MALIAS2", "MALIAS3",
-			"MQ1", "MQ2", "MQ3", "MQ4", "MQ5", "MQ6", "MQ7", "MQ8", "MQ9",
-			"MT1", "MT2", "MT3", "MT4", "MT5", "MT6", "MT7",
-			"MC1", "MC2", "MC3", "MC4", "MC5", "MC6", "MC7", "MC8", "MC9", "MCA",
-			"MS0", "MSA", "MSB", "MSC", "MSE", "MH1", "MH2", "MP1", "MP3", "ML2", "ML9", "MLD", "MLA",
-			"MDP", "MPT", "MPC", "MNP", "MPR", "MDQ",
-			"ME1", "ME2", "ME3", "ME4", "ME5", "ME6", "ME7", "MY8", "MY9",
-			"MX01", "MX02", "MX03", "MX04", "MX05", "MX06", "MX07", "MX08", "MX09", "MX10", "MX11",
-			"MX12", "MX13", "MX14", "MX15", "MX16", "MX17", "MX18", "MX19", "MX20", "MX21",
-			"MCUST", "MZ1", "MZ2", "MZ3",
-			"MPH3", "MPA", "MPB", "MPD", "MPE", "MPF", "MPG", "MPN", "MPN2", "MPN3", "MPN4", "MPS", "MPB2", "MP0", "MPMAX",
-			"SG2", "SG3", "SG4", "SG7", "SGC", "SGD", "SGE", "SGF", "SGG", "SGH", "SGI", "SGM", "MBPH":
-			continue // these change modes too: see TestModesMatchRSS
+	baseWide := func() codeplug.RadioWide {
+		c, err := codeplug.Parse(base.Codeplug[:])
+		if err != nil {
+			t.Fatal(err)
 		}
-		rss := load(t, f)
-		if rss.Serial() != base.Serial() {
+		return c.RadioWide()
+	}()
+	n := 0
+	for _, name := range wideSaves {
+		f := filepath.Join(dir, name)
+		if !exists(f) {
+			t.Errorf("%s: missing; make it with tools/rssvm/batch_m1225.py", name)
 			continue
 		}
+		rss := load(t, f)
 		c, err := codeplug.Parse(rss.Codeplug[:])
 		if err != nil {
-			t.Fatalf("%s: %v", f, err)
+			t.Fatalf("%s: %v", name, err)
 		}
 		want := c.RadioWide()
+		if want == baseWide {
+			t.Errorf("%s: no Radio Wide field differs from MREAD: the save did not take", name)
+		}
 		for _, v := range []string{want.ButtonA, want.ButtonB, want.ButtonC, want.ScanButton, want.BoardType} {
 			if strings.HasPrefix(v, "unknown") {
-				t.Errorf("%s: %s", filepath.Base(f), v)
+				t.Errorf("%s: %s", name, v)
 			}
 		}
 		mine := base.Codeplug
 		mc, _ := codeplug.Parse(mine[:])
 		if err := mc.SetRadioWide(want); err != nil {
-			t.Errorf("%s: %v", filepath.Base(f), err)
+			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		same(t, filepath.Base(f), mine[:], rss.Codeplug[:])
+		same(t, name, mine[:], rss.Codeplug[:])
 		n++
 	}
-	t.Logf("%d archives match RSS", n)
+	t.Logf("%d saves replayed", n)
 
-	// With Talkaround on (MA2), RSS retuned mode 6 (MA2R) and,
-	// separately, set button A back to Hi/Low Power (MA2X). The new
-	// frequency is taken from RSS's save.
-	ta := load(t, filepath.Join(dir, "MA2"))
-	if r := filepath.Join(dir, "MA2R"); exists(r) {
-		got := ta.Codeplug
-		c, _ := codeplug.Parse(got[:])
-		rss := load(t, r)
-		rc, err := codeplug.Parse(rss.Codeplug[:])
+	// With Talkaround on (MA2): mode 6 retuned (MA2R); and button A set back
+	// to Hi/Low Power, by four routes through RSS's list and screens, which
+	// all leave the modes' VCO bits (MA2N, MA2X, MA2D, MA2M). MA2F retunes
+	// mode 6 after that. The new frequency is taken from RSS's save.
+	step := func(from, name string, do func(c, rss *codeplug.Codeplug) error) {
+		t.Helper()
+		got, rss := load(t, filepath.Join(dir, from)).Codeplug, load(t, filepath.Join(dir, name)).Codeplug
+		c, err := codeplug.Parse(got[:])
 		if err != nil {
 			t.Fatal(err)
 		}
-		m := rc.Modes()[5]
-		if err := c.SetFreq(5, m.RX, m.TX); err != nil {
+		rc, err := codeplug.Parse(rss[:])
+		if err != nil {
 			t.Fatal(err)
 		}
-		same(t, "MA2R", got[:], rss.Codeplug[:])
-	}
-	if r := filepath.Join(dir, "MA2X"); exists(r) {
-		got := ta.Codeplug
-		c, _ := codeplug.Parse(got[:])
-		w := c.RadioWide()
-		w.ButtonA, w.TalkaroundCSQ = "Hi/Low Power", false
-		if err := c.SetRadioWide(w); err != nil {
-			t.Fatal(err)
+		if err := do(c, rc); err != nil {
+			t.Fatalf("%s: %v", name, err)
 		}
-		same(t, "MA2X", got[:], load(t, r).Codeplug[:])
+		same(t, name, got[:], rss[:])
 	}
+	retune := func(c, rss *codeplug.Codeplug) error {
+		m := rss.Modes()[5]
+		if m.RX == c.Modes()[5].RX {
+			t.Error("mode 6 was not retuned in RSS's save")
+		}
+		return c.SetFreq(5, m.RX, m.TX)
+	}
+	buttonA := func(name string, csq bool) func(c, _ *codeplug.Codeplug) error {
+		return func(c, _ *codeplug.Codeplug) error {
+			w := c.RadioWide()
+			w.ButtonA, w.TalkaroundCSQ = name, csq
+			return c.SetRadioWide(w)
+		}
+	}
+	step("MA2", "MA2R", retune)
+	for _, n := range []string{"MA2N", "MA2X", "MA2D", "MA2M"} {
+		step("MA2", n, buttonA("Hi/Low Power", false))
+	}
+	step("MA2N", "MA2F", retune)
+	// MA3 is Volume Set, reached by arrowing past Talkaround in the open
+	// list: RSS applied that on the way, and its VCO bits stayed.
+	step("MREAD", "MA3", func(c, rss *codeplug.Codeplug) error {
+		if err := buttonA("Talkaround", true)(c, rss); err != nil {
+			return err
+		}
+		return buttonA("Volume Set", false)(c, rss)
+	})
 }
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -253,6 +277,9 @@ func TestModesMatchRSS(t *testing.T) {
 		do         func(*codeplug.Codeplug) error
 	}{
 		{"MREAD", "ME1", acc(func(a *codeplug.Accessories) { a.Type = "Remote" })},
+		// Time-out timer and accessories changed together.
+		{"MREAD", "MRSSREM", both(func(c *codeplug.Codeplug) error { return c.SetTOT(15) },
+			both(retype, acc(func(a *codeplug.Accessories) { a.Type, a.RXUnmuted = "Remote", true })))},
 		{"MREAD", "ME2", acc(func(a *codeplug.Accessories) { a.PowerUpDelay = 3 })},
 		{"MREAD", "ME3", both(retype, acc(func(a *codeplug.Accessories) { a.RXUnmuted = true }))},
 		{"MREAD", "ME4", both(retype, acc(func(a *codeplug.Accessories) { a.ExtMic = false }))},
@@ -343,7 +370,7 @@ func TestModesMatchRSS(t *testing.T) {
 	}...)
 	for _, k := range cases {
 		if !exists(filepath.Join(dir, k.want)) {
-			t.Logf("%s: not there, skipped", k.want)
+			t.Errorf("%s: missing; make it with tools/rssvm/batch_m1225.py", k.want)
 			continue
 		}
 		got := load(t, filepath.Join(dir, k.base)).Codeplug

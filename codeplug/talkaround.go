@@ -8,8 +8,9 @@ import "fmt"
 // then one byte that makes the table sum to zero. 0x69–0x6A hold the
 // table's radio address and 0x5C–0x5D the end of the used part, moved past
 // the table. Byte 13 of each mode record gets the VCO code for its RX
-// frequency in bits 0–2. Removing Talkaround undoes all of it. Checked
-// against RSS 3.2: adding, removing, and retuning a mode with it on.
+// frequency in bits 0–2. Removing Talkaround removes the table but leaves
+// those bits, and a later retune does not touch them. Checked against RSS
+// 3.2: adding, removing, and retuning a mode with it on and after.
 const (
 	usedEnd   = 0x5c // 2 bytes, big endian, codeplug offset
 	talkPtr   = 0x69 // 2 bytes, big endian, radio address; 0 when none
@@ -84,11 +85,6 @@ func (c *Codeplug) removeTalkaround() {
 	for i := at; i < at+size; i++ {
 		c.img[i] = 0xff
 	}
-	start, _ := b.data()
-	for i := 0; i < b.Count; i++ {
-		c.img[start+c.modeLen()*i+talkVCO] &^= 7
-	}
 	c.putBE16(talkPtr, 0)
 	c.putBE16(usedEnd, at)
-	c.fix(b)
 }

@@ -73,29 +73,33 @@ const usage = `usage:
   mrss encrypt PLAIN OUT [KEY]   scramble a plain archive as RSS would (KEY 1-255, default 0x5a)
 `
 
-func main() {
-	if len(os.Args) == 1 {
+// main hands the arguments to run, which the tests call too.
+func main() { os.Exit(run(os.Args[1:])) }
+
+// run is the command line: argv without the program name, and the exit code.
+func run(argv []string) int {
+	if len(argv) == 0 {
 		// Started with no arguments, as a double-click does: open the UI.
-		os.Args = append(os.Args, "ui")
+		argv = []string{"ui"}
 	}
-	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "-version" || os.Args[1] == "--version") {
+	if len(argv) == 1 && (argv[0] == "version" || argv[0] == "-version" || argv[0] == "--version") {
 		fmt.Println("mrss", version)
-		return
+		return 0
 	}
-	if len(os.Args) < 3 && os.Args[1] != "ui" {
+	if len(argv) < 2 && argv[0] != "ui" {
 		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		return 2
 	}
-	args := os.Args[2:]
-	if ok, err := gm300Cmd(os.Args[1], args); ok {
+	args := argv[1:]
+	if ok, err := gm300Cmd(argv[0], args); ok {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "mrss:", err)
-			os.Exit(1)
+			return 1
 		}
-		return
+		return 0
 	}
 	var err error
-	switch os.Args[1] {
+	switch argv[0] {
 	case "info":
 		err = info(args)
 	case "show":
@@ -129,7 +133,7 @@ func main() {
 	case "battery":
 		err = batteryCmd(args)
 	case "add", "delete", "copy", "display":
-		err = modeOp(os.Args[1], args)
+		err = modeOp(argv[0], args)
 	case "radiowide":
 		err = radioWide(args)
 	case "tot":
@@ -148,12 +152,13 @@ func main() {
 		err = encrypt(args)
 	default:
 		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		return 2
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mrss:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func load(p string) (*archive.Archive, error) {

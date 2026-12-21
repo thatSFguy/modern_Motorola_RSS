@@ -1,5 +1,8 @@
 # M1225 VHF codeplug
 
+For the format alone, see [spec/M1225.md](spec/M1225.md); this file records
+how each part was found and proven.
+
 Other 1225 models (UHF M1225, P1225, R1225): see MODELS.md for how RSS
 identifies them, their bands, and how their synthesizer words differ.
 
@@ -73,8 +76,8 @@ fills freed bytes with 0xFF; the header check at 0x6B is redone.
 | 4–6 | Transmit synthesizer word | Same |
 | 7–8 | RX squelch code, big-endian. TPL: round(496800 / tone). DPL: the code's octal value (754 → 0x01EC). 0 for CSQ | RSS saves, below |
 | 9–10 | TX squelch code: TPL round(165600 / tone); DPL as RX | RSS saves |
-| 11 | 0x80 power High, 0x40 X-Pand, 0x10 Local (clear: Distance), 0x08 set with RX TPL of 67.0–114.8, 179.9, 203.5, 206.5, 225.7, 229.1, 250.3 or 254.1 Hz, clear with the others (a save per tone on the R1225, 20 tones on the M1225; meaning unknown). Bits 0–1 follow the frequency (not decoded) | RSS saves |
-| 12 | Squelch types. RX: TPL 0x04, DPL 0x28, INV.DPL 0x0C. TX: TPL 0x01, DPL 0x02, INV.DPL 0x13. 0x80 TX inhibit on busy (RSS calls it Busy Channel LockOut when RX has TPL or DPL). 0x40 seen on one split mode, not decoded | RSS saves |
+| 11 | 0x80 power High, 0x40 X-Pand, 0x10 Local (clear: Distance), 0x08 set with RX TPL of 67.0–114.8, 179.9, 203.5, 206.5, 225.7, 229.1, 250.3 or 254.1 Hz, clear with the others (a save per tone on the R1225, 20 tones on the M1225; meaning unknown). Bits 0–2: the VCO code for the transmit frequency (MODELS.md) | RSS saves |
+| 12 | Squelch types. RX: TPL 0x04, DPL 0x28, INV.DPL 0x0C. TX: TPL 0x01, DPL 0x02, INV.DPL 0x13. 0x80 TX inhibit on busy (RSS calls it Busy Channel LockOut when RX has TPL or DPL). 0x40: the receive frequency is within 15 kHz (12.5 kHz from 403 MHz up) of a harmonic of about 1.9874 MHz | RSS saves; 0x40 from the DLL (seg2:2ee0), and every bench mode agrees |
 | 13 | **0x08 = 12.5 kHz channel spacing** | Confirmed in RSS, see below |
 | 14 | 0 | |
 
@@ -228,10 +231,11 @@ with the same function (Null excepted), enables Start-up Power only when
 a button is Hi/Low Power, and Talkaround CSQ only when one is Talkaround.
 
 How these were found (2026-12-19): RSS 3.2 in the scratch VM, one field
-changed from the bench radio's read per archive, 25 archives saved and
-diffed. `MRSS_RSS_ARCHIVES=DIR go test ./codeplug` replays them: mrss,
-given the settings RSS shows, writes the same codeplug from 0x13 to the
-end in all 26, Talkaround included. Pick from the open list (Alt+Down, arrows, Enter):
+changed from the bench radio's read per archive, then saved and diffed.
+`MRSS_RSS_ARCHIVES=DIR go test ./codeplug` replays such saves: mrss, given
+the settings RSS shows, writes the same codeplug from 0x13 to the end. Most
+of the first saves were lost, and were made again on 2026-12-21 with
+tools/rssvm/batch_m1225.py; a save that is missing fails the test. Pick from the open list (Alt+Down, arrows, Enter):
 RSS does not store a value changed in a closed combo from the keyboard.
 
 Talkaround. Giving a button Talkaround makes RSS add a table where the
@@ -243,6 +247,13 @@ sum to zero, 3 × modes + 1 bytes in all. 0x5C–0x5D move past the table,
 CSQ is checked, and bits 0–2 of byte 13 of every mode record get the VCO
 code for its RX frequency (0 below 150 MHz). Retuning a mode with
 Talkaround on rewrites its entry, the table check and those bits.
-Removing Talkaround undoes everything, leaving the codeplug as it was.
-All three were checked against archives RSS 3.2 saved (MA2, MA2R, MA2X):
-mrss produces the same bytes.
+Removing Talkaround removes the table and its address, but leaves the VCO
+codes in byte 13 of every mode; a later retune does not touch them. All of
+this was checked against archives RSS 3.2 saved (MA2, MA2R, MA2N and its
+variants, MA2F): mrss produces the same bytes.
+
+Until 2026-12-21 this said that removing it restored the codeplug, from one
+save (the first MA2X) that is lost. Five new ones, by different routes, all
+keep the VCO codes, so mrss now does too. RSS also applies each choice
+arrowed past in the open button list: MA3 only passed Talkaround, and has the
+codes.

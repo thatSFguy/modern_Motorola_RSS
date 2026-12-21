@@ -18,6 +18,9 @@ Motorola's Radius 1225 Series Radio Service Software (RSS 3.2, 2000), a
 
 ## Radios and the software that programs them
 
+Each supported radio has a [specification](docs/spec/README.md): its models and
+limits, its file and codeplug byte by byte, and what is still unknown.
+
 Each Motorola radio family has its own programming software (RSS, later
 CPS); mrss takes that software's place one family at a time.
 
@@ -154,7 +157,7 @@ With Go installed (standard library only, no other downloads):
 | Retune modes, rename and pick aliases (`mrss set`, `mrss alias`) | **Done**. The encoder reproduces every bench record byte for byte, and RSS 3.2 shows archives retuned by mrss with the frequencies set |
 | Browser UI (`mrss ui`), laid out like RSS's Mode screen | **Done** for adding, deleting and copying modes, alias, spacing, RX/TX frequency and squelch, per-mode options, the Scan screen, the whole Radio Wide screen (with RSS's rules), and reading and writing the radio (port picker; backup read, same-radio check, list of changes to confirm, read-back). Saves new files and never overwrites. `mrss ui -sim ARCHIVE` adds a simulated radio to try it without one |
 | Squelch (CSQ, TPL, DPL, INV.DPL, RX and TX) and per-mode options (TX inhibit / busy lockout, X-Pand, power, Local/Distance) (`mrss squelch`, `mrss options`) | **Done**, in the UI too: 20 archives RSS 3.2 saved, one setting changed in each, are reproduced byte for byte. Signalling and phone systems need an option board and are not done |
-| Radio Wide (F2): option buttons, scan button, mute type, start-up power, time-out timer, rekey, handset, display colour, channels, power-up mode, option board (`mrss radiowide`, `mrss tot`) | **Done**, Talkaround included (mrss builds and maintains its table as RSS does): 26 archives RSS 3.2 saved, one field changed in each, are reproduced byte for byte, as are a retune and a removal with Talkaround on |
+| Radio Wide (F2): option buttons, scan button, mute type, start-up power, time-out timer, rekey, handset, display colour, channels, power-up mode, option board (`mrss radiowide`, `mrss tot`) | **Done**, Talkaround included (mrss builds and maintains its table as RSS does): 27 archives RSS 3.2 saved, one field changed in each, are reproduced byte for byte, as are retunes and removals with Talkaround on |
 | External Accessories (F4): unsquelched flat RX audio, TX flat audio, power-up delay, the six accessory pins (`mrss accessories`) | **Done**, in the UI too (Accessories tab): 34 RSS 3.2 saves, every pin setting and every type preset, reproduced byte for byte |
 | Phone List (F7): up to 9 numbers to dial, and what the display shows for each (`mrss phones`) | **Done**, in the UI too (Phone list tab): 14 RSS 3.2 saves reproduced byte for byte. Dialling needs a DTMF/Phone signalling system (option board) |
 | Signalling (F6): DTMF/PHONE systems (access/deaccess codes, sidetone, tone timing) and each mode's Phone Sys (`mrss signalling`, `mrss phonesys`) | **Done**, in the UI too (Signalling tab, Phone Sys on each mode): 12 RSS 3.2 saves reproduced byte for byte. Like RSS, edits the systems a codeplug has and cannot add one; DCII and Generic need an option board |
