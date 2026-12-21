@@ -1,6 +1,6 @@
 # Notes for agents
 
-- Goal and status: README.md. Specs, one per radio: docs/spec/ (update them with the code; TestSpecTables checks their tables). How each fact was found: docs/ARCHIVE.md (1225 family), docs/MODELS.md (other 1225 models), docs/gm300/ (GM300 family). Next steps: docs/ROADMAP.md. RSS screens to duplicate: docs/RSS-UI.md. Radio link notes (unconfirmed): docs/PROTOCOL.md.
+- Goal and status: README.md. Specs, one per radio: docs/spec/ (update them with the code; TestSpecTables checks their tables). How each fact was found: docs/ARCHIVE.md (1225 family), docs/MODELS.md (other 1225 models), docs/gm300/ (GM300 family). Next steps: docs/ROADMAP.md. RSS screens to duplicate: docs/RSS-UI.md. Radio link notes: docs/PROTOCOL.md (1225), docs/gm300/PROTOCOL.md (never tried on a radio).
 - Go standard library only. Run `make check` before pushing, and `make check-saves` when archives/ holds the RSS saves: `make check` skips those comparisons.
 - Never commit Motorola's files (RSS, its DLL/EXE/HLP, VM images) or a radio's
   archive: they carry serial numbers. Tests that need real archives read them

@@ -35,6 +35,13 @@ func NewSim(cp [CodeplugSize]byte) *Sim {
 	return f
 }
 
+// Poke puts b in the simulated radio's memory at addr.
+func (f *Sim) Poke(addr uint16, b []byte) {
+	for i, v := range b {
+		f.mem[addr+uint16(i)] = v
+	}
+}
+
 func (f *Sim) SetSpeed(b int) error { f.speed = b; return nil }
 func (f *Sim) Close() error         { return nil }
 func (f *Sim) Read(b []byte) (int, error) {

@@ -20,12 +20,27 @@ Then:
 `start()` gets past the FreeDOS installer and starts the RSS. The QMP socket
 takes one client at a time: do not read the screen while a batch runs.
 
+A second VM can run a second batch: copy the folder, and set `GM300VM` to
+the copy for both commands.
+
+To watch RSS read a radio, wire its COM2 (its saved setup) to a simulated one:
+
+    tools/gm300vm/boot.sh -serial null -serial chardev:s0 \
+      -chardev socket,id=s0,path=$GM300VM/com2.sock,server=on,wait=off &
+    go run ./tools/simbridge -sock $GM300VM/com2.sock -log OUT.log ARCHIVE
+
+then F3, F2 (READ Radio) from the main menu. Findings: docs/gm300/PROTOCOL.md.
+
 ## Scripts
 
 - `gm.py`: screen reading (VGA text memory), keys, and RSS steps: load an
   archive, save one into a folder of its own (`save_to`), open a screen,
   `exp()` to save one change and log it to archives/gm300-oracle/log.jsonl.
 - `batch_*.py`: one change per save, per screen.
+- `batch_modes.py`: many modes in one save, scan lists, and copying, moving
+  and deleting modes; logs every mode's screen. `batch_signal.py`: the
+  signalling screens. `batch_models.py`: other models and bands, opened from
+  altered copies of the sample.
 - `variants.py`, `probe_mode.py`, `probe_report.py`: reverse mapping (step
   4.2): change one byte of the mode record in a copy, fix its checksum,
   open each in RSS and read what its screen shows.

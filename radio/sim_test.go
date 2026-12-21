@@ -44,3 +44,22 @@ func TestSimAnySpeedTrace(t *testing.T) {
 		t.Errorf("traced reads (%d bytes) are not the codeplug", len(got))
 	}
 }
+
+// TestSimPoke: a simulated radio of another family keeps its memory
+// elsewhere, and answers reads and writes there.
+func TestSimPoke(t *testing.T) {
+	f := NewSim([CodeplugSize]byte{})
+	f.AnySpeed = true
+	f.Poke(0xb600, []byte{1, 2, 3})
+	f.Write(frame(cmdRead, 3, 0xb601, nil))
+	got := make([]byte, 100)
+	n, _ := f.Read(got)
+	want := append(frame(cmdRead, 3, 0xb601, nil), frame(readData, 3, 0xb601, []byte{0, 2, 3})...)
+	want[len(frame(cmdRead, 3, 0xb601, nil))] = reply
+	if !bytes.Equal(got[:n], want) {
+		t.Errorf("answered %q, want %q", got[:n], want)
+	}
+	if b := f.Peek(0xb600, 3); !bytes.Equal(b, []byte{1, 2, 3}) {
+		t.Errorf("memory %x", b)
+	}
+}
