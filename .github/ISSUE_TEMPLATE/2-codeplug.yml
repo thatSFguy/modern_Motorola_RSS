@@ -1,0 +1,71 @@
+name: Submit a codeplug for analysis
+description: Nothing is wrong; you have a codeplug that could help mrss support more radios.
+title: "Codeplug: "
+labels: ["codeplug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Real codeplugs show what one sample radio cannot, and each one becomes a check that mrss reads it right.
+
+        **Everyone who can see this issue can download the file.** It holds the radio's serial number and its channels, tones and signalling IDs. Please do not send one from a public safety, business or other radio whose settings are private, or that you have no permission to share.
+
+        Most wanted: M10, M120, M130 and GR300; P1225 and R1225; M1225 in other bands than VHF; radios using Select V, DTMF, QCII or STAR signalling, or a phone list. Other Motorola radios are welcome too, but may have to wait.
+  - type: input
+    id: radio
+    attributes:
+      label: Radio model number
+      description: From the label on the radio. Not the serial number.
+      placeholder: M34GMC29C3
+    validations:
+      required: true
+  - type: textarea
+    id: file
+    attributes:
+      label: Codeplug file
+      description: Put the file in a .zip and drag it here. Send it as the program saved it, without editing it.
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Where does the file come from?
+      options:
+        - Read from the radio with Motorola's software (RSS or CPS)
+        - Read from the radio with mrss
+        - Found among old files
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: software
+    attributes:
+      label: Program and version that saved it
+      placeholder: GM300 RSS R05.00.00
+  - type: textarea
+    id: settings
+    attributes:
+      label: What should it show?
+      description: Anything you know of its settings, or photos of the Motorola software's screens with the serial number covered. This is what mrss's reading gets compared with.
+  - type: dropdown
+    id: test
+    attributes:
+      label: Do you have the radio, and could you try mrss on it?
+      description: You would start with a read, which changes nothing in the radio.
+      options:
+        - "Yes"
+        - I have the radio, but would rather not test
+        - I no longer have the radio
+    validations:
+      required: true
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you send
+      options:
+        - label: The file is mine to share, and I accept that its serial number and channels can be seen by others.
+          required: true
+        - label: It includes no Motorola software or manuals.
+          required: true
+        - label: It may be used to test mrss. The file itself will not be added to the source code.
+          required: true

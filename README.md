@@ -1,5 +1,17 @@
 # Modern Motorola RSS
 
+> [!IMPORTANT]
+> **Back up the original codeplug first.** Before you change anything, read
+> the radio and keep that file somewhere safe, on another disk too. It is the
+> way back if a write goes wrong. Never edit or overwrite it.
+>
+> **Found a problem, or have a codeplug to share?**
+> [Open an issue](https://github.com/thatSFguy/modern_Motorola_RSS/issues/new/choose):
+> there is one form for problems and one for sending a codeplug for analysis.
+> With a problem, please attach the codeplug if you have one. It holds the
+> radio's serial number and channels, and others can download it from the
+> issue, so do not send one that is private.
+
 **mrss** reads, edits and writes the Motorola **Radius M1225** VHF mobile
 radio, from a browser page on Windows, macOS or Linux. It replaces
 Motorola's Radius 1225 Series Radio Service Software (RSS 3.2, 2000), a

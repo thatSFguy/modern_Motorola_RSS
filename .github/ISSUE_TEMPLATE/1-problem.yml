@@ -1,0 +1,81 @@
+name: Report a problem
+description: Something in mrss is wrong, confusing or missing.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Keep a copy of your radio's original codeplug before you try anything else.** If a write went wrong, do not write again: keep the radio as it is, and keep the `MB…` backup mrss made before the write.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you got. Screenshots help; cover the serial number.
+    validations:
+      required: true
+  - type: input
+    id: radio
+    attributes:
+      label: Radio model number
+      description: From the label on the radio, or from `mrss show FILE`. Not the serial number.
+      placeholder: M43DGC90J2AA
+    validations:
+      required: true
+  - type: dropdown
+    id: doing
+    attributes:
+      label: What were you doing?
+      options:
+        - Opening or viewing a file
+        - Editing or saving a file
+        - Reading a radio
+        - Writing a radio
+        - Installing or starting mrss
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: mrss version
+      description: What `mrss version` prints, or the version you downloaded.
+      placeholder: v0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Computer
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Raspberry Pi
+    validations:
+      required: true
+  - type: input
+    id: cable
+    attributes:
+      label: Programming cable
+      description: Only if a radio was connected. For example a RIB, or a USB cable and its chip.
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages from mrss
+      description: Paste the error text. Remove the serial number if it shows.
+      render: text
+  - type: textarea
+    id: codeplug
+    attributes:
+      label: Codeplug file
+      description: |
+        If you have one, please attach it: it is often the only way to find the cause. Put the file in a .zip and drag it here. If a change went wrong, include the original and the changed file.
+
+        **Everyone who can see this issue can download it.** It holds the radio's serial number and its channels, tones and signalling IDs. Do not attach it if any of that is private.
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you send
+      options:
+        - label: Anything I attached is mine to share, and I accept that its serial number and channels can be seen by others. It includes no Motorola software or manuals.
+          required: true
