@@ -33,7 +33,7 @@ func gmTestFile(t *testing.T) string {
 		at += len(b)
 	}
 	put(0x6a, 2, 0x2f, 1, 0, 1, 0x30, 0xf9, 0x30, 0xf9, 0x09, 0xd9, 0x04, 0xec, 0x35, 0, 0, 60, 0, 0, 0, 0, 0)
-	put(0x6c, 2, append([]byte{0x5a, 1, 0}, make([]byte, 23)...)...)
+	put(0x6c, 2, 0x5a, 1, 0, 0x2e, 0x0c, 0, 0x1e, 0, 0x60, 0x40, 0x88, 2, 0x11, 0x11, 0xe0, 0, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0)
 	put(0x6e, 12, 0x10, 0x43, 54, 156, 0xff, 0x10, 0, 0, 0, 0, 0xff, 0xff, 0)
 	put(0x74, 9, 0x50, 6, 0, 0, 0, 0, 1, 12, 0, 0, // Public Address
 		0x00, 0x00, 0x60, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0xc0, 0x01)
@@ -77,6 +77,8 @@ func TestGM300Edits(t *testing.T) {
 		{"radiowide rekey=on handset=on", "rekey on  monitor off  handset on"},
 		{"scan speed=fast hang=1.5 talkback=on", "speed Fast  hang 1.5s  userpri2 off  talkback on"},
 		{"accessories pin4.level=low type=public delay=0.17", "pin 4  out External Alarm  debounce off  level low"},
+		{"signalling id=2abc ptt=both call=voice reset=auto horn=perm dos=0.5 squelch=on", "id 2ABC  group 000  ptt id Both  sidetone on  short sidetone on  squelch on  pl required off  Call Alert/Voice  reset automatic  display on  console on  horn/lights Permanent  dos 0.5s"},
+		{"signalling system=1 group=123 pl=on sidetone=off shortsidetone=off display=off console=off pretime=1 retry=2.8 ack=0.3", "group 123  ptt id No  sidetone off  short sidetone off  squelch off  pl required on"},
 		{"calls add name=7 type=group fleet=2 id=34", "call 1  name 7  GROUP fleet 2 group 34"},
 	} {
 		f := strings.Fields(c.line)
@@ -109,7 +111,8 @@ func TestGM300EditRefuse(t *testing.T) {
 		"scan", "scan speed=warp", "scan nothing=1", "scan hang=x", "radiowide", "radiowide a=1", "radiowide rekey=5",
 		"accessories", "accessories type=toaster", "accessories pin5=NULL", "accessories pin4.color=red", "accessories delay=x", "accessories pin4.level=5", "accessories x=1",
 		"calls", "calls 1", "calls delete=1", "calls add type=x", "calls add x=1", "calls add id=0000", "calls add delete=1",
-		"tot 60", "phones none", "signallingx 1",
+		"tot 60", "phones none",
+		"signalling", "signalling id=0000", "signalling system=2 id=1", "signalling system=x id=1", "signalling x=1", "signalling ptt=x", "signalling retry=1", "signalling dos=x",
 	} {
 		f := strings.Fields(line)
 		_, out, code := gmRun(t, f[0], in, f[1:]...)

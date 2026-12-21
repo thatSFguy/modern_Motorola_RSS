@@ -92,6 +92,12 @@ func TestGM300UI(t *testing.T) {
 	if st.Acc.External != "Remote" || !st.Acc.Custom || st.Acc.Delay != 0.17 || st.Acc.Pins[0] != acc.Pins[0] {
 		t.Errorf("accessory %+v", st.Acc)
 	}
+	y := st.Systems[0]
+	y.PTTID, y.RetryWait = "Pre", 2.8
+	edit(gmChange{Op: "system", Sys: y})
+	if st.Systems[0] != y {
+		t.Errorf("system %+v", st.Systems)
+	}
 	edit(gmChange{Op: "addCall"})
 	c := st.Calls[0]
 	c.ID = "2ABC"

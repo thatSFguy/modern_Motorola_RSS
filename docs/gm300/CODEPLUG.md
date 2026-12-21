@@ -23,7 +23,7 @@ sums to 0 mod 256, in both sample archives and every save.
 | Address at | Block | Type | Length | Check byte |
 |---|---|---|---|---|
 | 0x6a | Modes | 2f | 3 + 18 per mode | +2 |
-| 0x6c | Signalling systems (MDC-1200 seen; fields not decoded) | 5a | 26 with one system | +2 |
+| 0x6c | Signalling systems (MDC-1200) | 5a | 3 + 23 per system | +2 |
 | 0x6e | Scan options | 10 | 13 | last byte (+0x0c) |
 | 0x70 | 0 in every archive seen | | | |
 | 0x72 | Call list | 30 | 3 + 12 per entry | +2 |
@@ -78,9 +78,17 @@ frequency 204.8 MHz too low.
 RSS ran out of DOS memory after about 40 get/save cycles in one session
 ("You Do Not Have Enough Memory"): restart it every 20 or so.
 
+### Signalling system (CONFIRMED)
+
+The fields are in the spec. batch_signal.py changed each one on the SIGNAL
+SYSTEM screen; `TestSystemsMatchRSS` makes RSS's 27 files from what the
+screen showed. Times are counts of 1/60 s (pretime, DOS holdoff), 1/30 s
+(ACK pretime) and 0.067 s (retry wait), changed in steps of 0.1 or 0.4 s.
+
 ## Code
 
-`gm300/mode.go` reads and writes the modes, `models.go` lists the models.
+`gm300/mode.go` reads and writes the modes, `signal.go` the signalling
+systems; `models.go` lists the models.
 `MRSS_GM300_ORACLE=$PWD/archives/gm300-oracle go test ./gm300` compares with
 RSS's saves; `mode_unit_test.go` runs without them, on a synthetic archive.
 

@@ -47,6 +47,7 @@ type gmState struct {
 	Wide              gm300.RadioWide
 	Acc               gm300.Accessory
 	Calls             []gm300.Call
+	Systems           []gm300.System
 	Choices           map[string][]string
 	Tones             []float64
 	PinFuncs          map[int][]string
@@ -71,7 +72,8 @@ func (s *session) gmState() (st gmState, err error) {
 	}
 	st = gmState{Name: s.name, Dir: s.dir, Serial: a.Serial(), Tones: gm300.Tones, PinFuncs: map[int][]string{},
 		Choices: map[string][]string{"squelch": gm300.SquelchTypes, "dpl": gm300.DPLCodes, "speed": gm300.ScanSpeeds,
-			"ext": gm300.ExtTypes(), "callTypes": gm300.CallTypes}}
+			"ext": gm300.ExtTypes(), "callTypes": gm300.CallTypes,
+			"ptt": gm300.PTTIDs, "sysCalls": gm300.SystemCalls, "horn": gm300.HornLights}}
 	for _, l := range was {
 		if !slices.Contains(is, l) {
 			st.Changes = append(st.Changes, "- "+l)
@@ -97,6 +99,10 @@ func (s *session) gmState() (st gmState, err error) {
 	if st.Calls == nil {
 		st.Calls = []gm300.Call{}
 	}
+	st.Systems, _ = a.Systems()
+	if st.Systems == nil {
+		st.Systems = []gm300.System{}
+	}
 	return st, nil
 }
 
@@ -117,6 +123,7 @@ type gmChange struct {
 	Scan  gm300.Scan
 	Wide  gm300.RadioWide
 	Call  gm300.Call
+	Sys   gm300.System
 	Acc   gm300.Accessory
 }
 
@@ -132,6 +139,8 @@ func (c gmChange) apply(a *gm300.Archive) error {
 		return a.SetRadioWide(c.Wide)
 	case "call":
 		return a.SetCall(c.I, c.Call)
+	case "system":
+		return a.SetSystem(c.I, c.Sys)
 	case "addCall":
 		return a.AddCall()
 	case "deleteCall":

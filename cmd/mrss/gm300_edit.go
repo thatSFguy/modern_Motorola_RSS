@@ -27,13 +27,19 @@ const gm300Usage = `  GM300-family archives (GM300, M10, M120, M130, GR300; file
   mrss calls ARCHIVE OUT add|delete=N|N KEY=VALUE...   the Call List: name=1-100 system=N
                                      revert=MODE ack=on strippl=on
                                      type=individual|all|fleet|group id=1234 fleet=1
+  mrss signalling ARCHIVE OUT KEY=VALUE...   the MDC-1200 system (system=N for another):
+                                     id=1111 group=FGG ptt=no|pre|post|both sidetone=on
+                                     shortsidetone=on squelch=on pl=on call=alert|voice
+                                     reset=manual|automatic display=on console=on
+                                     horn=no|permanent|selectable
+                                     dos=SECONDS pretime=SECONDS retry=SECONDS ack=SECONDS
 `
 
 // gm300Edits are the commands that change a GM300-family archive.
 var gm300Edits = map[string]func(*gm300.Archive, []string) error{
 	"set": gmSet, "squelch": gmSquelch, "alias": gmName, "add": gmAdd,
 	"options": gmOptions, "scan": gmScan, "radiowide": gmWide,
-	"accessories": gmAcc, "calls": gmCalls,
+	"accessories": gmAcc, "calls": gmCalls, "signalling": gmSig,
 }
 
 // gmEdit reads in, changes it and writes out, a new file.
@@ -439,6 +445,86 @@ func gmCalls(a *gm300.Archive, args []string) error {
 	return nil
 }
 
+func gmSig(a *gm300.Archive, args []string) error {
+	ss, err := a.Systems()
+	if err != nil {
+		return err
+	}
+	i := 0
+	if len(args) > 0 {
+		if v, ok := strings.CutPrefix(strings.ToLower(args[0]), "system="); ok {
+			if i, err = strconv.Atoi(v); err != nil {
+				return fmt.Errorf("%s: give a number", args[0])
+			}
+			i, args = i-1, args[1:]
+		}
+	}
+	if i < 0 || i >= len(ss) {
+		return fmt.Errorf("signalling system %d: the codeplug has %d", i+1, len(ss))
+	}
+	n := ss[i]
+	err = keyValues(args, func(k, v string) (err error) {
+		switch k {
+		case "id":
+			n.ID = strings.ToUpper(v)
+		case "group":
+			n.Group = strings.ToUpper(v)
+		case "ptt":
+			n.PTTID, err = choose(v, gm300.PTTIDs...)
+		case "sidetone":
+			n.Sidetone, err = onOff(v)
+		case "shortsidetone":
+			n.ShortTone, err = onOff(v)
+		case "squelch":
+			n.Squelch, err = onOff(v)
+		case "pl":
+			n.PLRequired, err = onOff(v)
+		case "call":
+			if v, err = choose(v, "alert", "voice"); err == nil {
+				n.CallType = map[string]string{"alert": gm300.SystemCalls[0], "voice": gm300.SystemCalls[1]}[v]
+			}
+		case "reset":
+			v, err = choose(v, "manual", "automatic")
+			n.ManualReset = v == "manual"
+		case "display":
+			n.Display, err = onOff(v)
+		case "console":
+			n.Console, err = onOff(v)
+		case "horn":
+			n.Horn, err = choose(v, gm300.HornLights...)
+		case "dos":
+			n.DOSHoldoff, err = seconds(v)
+		case "pretime":
+			n.Pretime, err = seconds(v)
+		case "retry":
+			n.RetryWait, err = seconds(v)
+		case "ack":
+			n.ACKPretime, err = seconds(v)
+		default:
+			return errors.New("keys are id group ptt sidetone shortsidetone squelch pl call reset display console horn dos pretime retry ack")
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := a.SetSystem(i, n); err != nil {
+		return err
+	}
+	fmt.Println(gmSigText(i+1, n))
+	return nil
+}
+
+func gmSigText(n int, s gm300.System) string {
+	reset := "automatic"
+	if s.ManualReset {
+		reset = "manual"
+	}
+	return fmt.Sprintf("signalling %d: MDC-1200  id %s  group %s  ptt id %s  sidetone %s  short sidetone %s  squelch %s  pl required %s  %s  reset %s  display %s  console %s  horn/lights %s  dos %gs  pretime %gs  retry %gs  ack %gs",
+		n, s.ID, s.Group, s.PTTID, onOffText(s.Sidetone), onOffText(s.ShortTone), onOffText(s.Squelch), onOffText(s.PLRequired), s.CallType,
+		reset, onOffText(s.Display), onOffText(s.Console), s.Horn, s.DOSHoldoff, s.Pretime, s.RetryWait, s.ACKPretime)
+}
+
 // keyValues calls set for each KEY=VALUE, the key in lower case.
 func keyValues(kvs []string, set func(k, v string) error) error {
 	if len(kvs) == 0 {
@@ -523,7 +609,14 @@ func gmLines(a *gm300.Archive) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	ss, err := a.Systems()
+	if err != nil {
+		return nil, err
+	}
 	ls = append(ls, gmWideText(w), gmScanText(s))
+	for i, y := range ss {
+		ls = append(ls, gmSigText(i+1, y))
+	}
 	ls = append(ls, strings.Split(strings.TrimSuffix(gmAccText(c), "\n"), "\n")...)
 	for i, c := range cs {
 		ls = append(ls, gmCallText(i+1, c))

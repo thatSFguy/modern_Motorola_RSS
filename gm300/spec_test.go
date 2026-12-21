@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// TestSpecTables holds the accessory tables of docs/spec/GM300.md to the code.
+// TestSpecTables holds the accessory and signalling tables of docs/spec/GM300.md to the code.
 func TestSpecTables(t *testing.T) {
 	b, err := os.ReadFile("../docs/spec/GM300.md")
 	if err != nil {
@@ -28,6 +28,15 @@ func TestSpecTables(t *testing.T) {
 			row += fmt.Sprintf(" %02X %02X |", e.pins[j], e.pins[j+1])
 		}
 		if !strings.Contains(doc, row) {
+			t.Errorf("no row %s", row)
+		}
+	}
+	for _, f := range []struct {
+		at   int
+		text string
+	}{{yACK, "ACK pretime"}, {yDOS, "DOS holdoff"}, {yPre, "Pretime"}, {yRetry, "Fixed retry wait"}, {yOpts, "PTT ID"},
+		{yCall, "40 alert tone"}, {yDisp, "80 decode"}, {yHorn, "Horn/lights"}} {
+		if row := fmt.Sprintf("| +%02X | %s", f.at, f.text); !strings.Contains(doc, row) {
 			t.Errorf("no row %s", row)
 		}
 	}

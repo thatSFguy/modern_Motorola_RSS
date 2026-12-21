@@ -94,6 +94,7 @@
       <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
     </form>
   </section>
+  <section data-tab="Signalling"><div id="systems"></div></section>
   <section data-tab="Radio wide">
     <form class="panel" id="wideForm" autocomplete="off">
       <h2>Radio wide</h2>
@@ -173,7 +174,7 @@ function render() {
   }));
   $("modeCount").textContent = `${st.Modes.length} of ${st.Model.Modes}`;
   $("addMode").disabled = st.Modes.length >= st.Model.Modes;
-  fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls();
+  fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls(); fillSystems();
   $("changes").hidden = !st.Changed;
   $("changes").replaceChildren(el("strong", { textContent: "Changes since opened" }), el("ul", {}, ...(st.Changes || []).map(c => el("li", { textContent: c }))));
 }
@@ -228,6 +229,33 @@ function fillCalls() {
     [name, type, id, fleet, sys, rev, ack, pl].forEach((e, k) => e.ariaLabel = `Call ${i + 1} ` + ["name", "type", "ID", "fleet", "system", "revert mode", "acknowledge expected", "strip PL"][k]);
     return el("tr", {}, ...[i + 1, name, type, id, fleet, sys, rev, ack, pl, el("span", {}, apply, " ", del)].map(x => el("td", {}, x)));
   }));
+}
+
+// Each signalling system is a form of its own, made from this list.
+const SYS = [["ID", "Unit ID", 5, "four digits, 0–9 and A–F"], ["Group", "Group ID", 4, "a fleet digit, then two for the group"], ["PTTID", "PTT ID", "ptt"], ["Sidetone", "PTT sidetone"], ["ShortTone", "PTT short sidetone"],
+  ["Pretime", "Pretime (s)", 0, "0.1–4.2"], ["Squelch", "Signalling squelch"], ["PLRequired", "PL/DPL required"], ["CallType", "Call type", "sysCalls"], ["ManualReset", "Alert tone resets by hand"],
+  ["Horn", "Horn/lights", "horn"], ["Display", "Decode display"], ["Console", "Console"], ["DOSHoldoff", "DOS holdoff (s)", 0, "0–4.2"],
+  ["RetryWait", "Fixed retry wait (s)", 0, "0–16.9 in steps of 0.4 (0.4, 0.8, 1.2…)"], ["ACKPretime", "ACK pretime (s)", 0, "0.1–4.2"]];
+function fillSystems() {
+  $("systems").replaceChildren(...st.Systems.map((y, i) => {
+    const get = {}, f = el("form", { className: "panel", autocomplete: "off" }, el("h2", { textContent: `System ${i + 1}: MDC-1200` }));
+    for (const [k, label, kind, note] of SYS) {
+      const id = `sys${i}${k}`, v = y[k];
+      if (typeof v === "boolean") {
+        const c = el("input", { type: "checkbox", id, checked: v });
+        get[k] = () => c.checked; f.append(el("div", { className: "row" }, el("label", {}, c, " " + label))); continue;
+      }
+      const c = typeof kind === "string" ? el("select", { id }) : el("input", { id, className: "s", value: v });
+      if (typeof kind === "string") fill(c, st.Choices[kind], v);
+      get[k] = () => typeof v === "number" ? num(c) : c.value.trim();
+      f.append(el("div", { className: "row" }, el("label", { className: "k", htmlFor: id, textContent: label }), c, el("span", { className: "note", textContent: note || "" })));
+    }
+    f.append(el("div", { className: "actions" }, el("button", { type: "reset", textContent: "Reset form" }), el("button", { className: "primary", textContent: "Apply" })));
+    f.onreset = e => { e.preventDefault(); fillSystems(); };
+    f.onsubmit = e => { e.preventDefault(); try { change({ Op: "system", I: i, Sys: Object.fromEntries(SYS.map(([k]) => [k, get[k]()])) }); } catch (err) { say(err.message, "err"); } };
+    return f;
+  }));
+  if (!st.Systems.length) $("systems").append(el("p", { className: "panel", textContent: "This codeplug has no signalling system." }));
 }
 
 // form sends what read returns when f is applied; Reset fills it again.
