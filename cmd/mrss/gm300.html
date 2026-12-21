@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mrss: Radius GM300 family</title>
+<style>
+  [hidden] { display: none !important; }
+  :root { --bg: #f4f4f1; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #d8d8d2;
+    --accent: #1f5fa8; --accent-ink: #fff; --changed: #b25e00; --bad: #b3261e; --good: #2e7d32; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1b1a; --panel: #242423; --ink: #ececea; --muted: #a0a09a;
+    --line: #3a3a38; --accent: #6aa5ec; --accent-ink: #10213a; --changed: #f0a24a; --bad: #f2867e; --good: #81c784; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 16px; margin: 0 12px 0 0; } h2 { font-size: 15px; margin: 0 0 10px; }
+  .spacer { flex: 1; } .info, .note { color: var(--muted); font-size: 13px; }
+  button, input, select { font: inherit; color: inherit; }
+  button { border: 1px solid var(--line); background: var(--panel); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  input:not([type=checkbox]), select { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 4px 6px; }
+  input.s { width: 5em; } input.f { width: 9em; font-variant-numeric: tabular-nums; }
+  main { padding: 12px 16px; max-width: 1100px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs button { border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; background: transparent;
+    padding: 8px 18px; margin-bottom: -1px; color: var(--muted); }
+  .tabs button[aria-selected=true] { background: var(--panel); border-color: var(--line); color: inherit; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+  @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-bottom: 16px; }
+  .list { padding: 6px; }
+  .list button { display: flex; justify-content: space-between; width: 100%; border: 0; font-variant-numeric: tabular-nums; }
+  .list button[aria-current=true] { background: var(--accent); color: var(--accent-ink); }
+  fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 12px; padding: 8px 12px 12px; }
+  legend { color: var(--muted); padding: 0 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0; }
+  .k { width: 12em; color: var(--muted); }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; }
+  table { border-collapse: collapse; } th, td { text-align: left; padding: 3px 10px 3px 0; }
+  .msg { min-height: 1.4em; margin: 6px 16px; } .err { color: var(--bad); } .ok { color: var(--good); }
+  #changes li { list-style: none; font: 12px ui-monospace, monospace; } #changes ul { margin: 4px 0 0; padding: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="product">Radius GM300 family</h1>
+  <span class="info" id="info"></span><span class="spacer"></span>
+  <button type="button" id="open">Open archive…</button><input type="file" id="file" hidden>
+  <button type="button" id="revert">Undo all changes</button>
+  <input id="saveName" size="13" maxlength="12" placeholder="NEW.804" aria-label="File name to save as" title="Up to 8 letters or digits, and an extension of up to 3">
+  <button type="button" id="save" class="primary">Save</button>
+</header>
+<div class="msg" id="msg" role="status"></div>
+<main id="main" hidden>
+  <p class="note">Files only: mrss cannot read or write this radio yet. Save writes a new file beside the one you opened.
+    GM300 RSS lists the files it saved itself, so to load this one there, put it in the place of the file it came from (keep a copy of that).</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <section data-tab="Modes" class="grid">
+    <div class="panel list"><div id="modes"></div>
+      <div class="row"><button type="button" id="addMode">Add a copy</button><span class="note" id="modeCount"></span></div></div>
+    <form class="panel" id="modeForm" autocomplete="off">
+      <h2 id="modeTitle"></h2>
+      <div class="row"><label class="k" for="name">Name (1–99)</label><input id="name" class="s" inputmode="numeric"></div>
+      <fieldset><legend>Receive</legend>
+        <div class="row"><label class="k" for="rx">Frequency (MHz)</label><input id="rx" class="f" inputmode="decimal"></div>
+        <div class="row"><label class="k" for="rxType">Squelch</label><select id="rxType"></select><select id="rxCode" aria-label="Receive code"></select></div>
+        <div class="row"><label class="k" for="rxSys">Signalling system</label><input id="rxSys" class="s" inputmode="numeric"><span class="note">0 for none</span></div>
+      </fieldset>
+      <fieldset><legend>Transmit</legend>
+        <div class="row"><label class="k" for="tx">Frequency (MHz)</label><input id="tx" class="f" inputmode="decimal" placeholder="receive only"><button type="button" id="copyRx">Same as receive</button></div>
+        <div class="row"><label class="k" for="txType">Squelch</label><select id="txType"></select><select id="txCode" aria-label="Transmit code"></select></div>
+        <div class="row"><label class="k" for="txSys">Signalling system</label><input id="txSys" class="s" inputmode="numeric"><span class="note">0 for none</span></div>
+        <div class="row"><label class="k" for="tot">Time-out timer (s)</label><input id="tot" class="s" inputmode="numeric"><span class="note">0–255, 0 for off</span></div>
+      </fieldset>
+      <div class="row"><label><input type="checkbox" id="bcl"> <span id="bclText">Busy channel lockout</span></label>
+        <label><input type="checkbox" id="local"> Local (off: distance)</label></div>
+      <fieldset><legend>Modes this one scans</legend><div class="row" id="scanList"></div></fieldset>
+      <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
+    </form>
+  </section>
+  <section data-tab="Scan">
+    <form class="panel" id="scanForm" autocomplete="off">
+      <h2>Radio-wide scan options</h2>
+      <div class="row"><label class="k" for="pri2">Priority 2 mode</label><select id="pri2"></select></div>
+      <div class="row"><label class="k" for="sample">Priority sampling (s)</label><input id="sample" class="s" inputmode="decimal"><span class="note">0.5–4.2</span></div>
+      <div class="row"><label class="k" for="hang">Hang time (s)</label><input id="hang" class="s" inputmode="decimal"><span class="note">0–4.1</span></div>
+      <div class="row"><label class="k" for="speed">Scan speed</label><select id="speed"></select></div>
+      <div class="row"><label><input type="checkbox" id="oneShot"> 1 shot PL sampling</label>
+        <label><input type="checkbox" id="chTone"> Priority channel tone</label>
+        <label><input type="checkbox" id="userPri2"> User may pick priority 2</label>
+        <label><input type="checkbox" id="talkBack"> Talkback</label></div>
+      <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
+    </form>
+  </section>
+  <section data-tab="Radio wide">
+    <form class="panel" id="wideForm" autocomplete="off">
+      <h2>Radio wide</h2>
+      <div class="row"><label><input type="checkbox" id="rekey"> Time-out timer rekey delay (6 s)</label></div>
+      <div class="row"><label><input type="checkbox" id="monitor"> Forced monitor</label></div>
+      <div class="row"><label><input type="checkbox" id="handset"> Handset</label></div>
+      <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
+    </form>
+  </section>
+  <section data-tab="Accessories">
+    <form class="panel" id="accForm" autocomplete="off">
+      <h2>Accessory connector</h2>
+      <div class="row"><label class="k" for="ext">External accessory</label><select id="ext"></select><span class="note" id="extNote"></span></div>
+      <div class="row"><label class="k" for="delay">Power-up delay (s)</label><input id="delay" class="s" inputmode="decimal"><span class="note">0–4.301 in steps of 0.017</span></div>
+      <table><thead><tr><th>Pin</th><th>Function</th><th>Direction</th><th>Debounce</th><th>Active level</th></tr></thead><tbody id="pins"></tbody></table>
+      <p class="note">Choosing an accessory sets every pin and the delay at once, as RSS does.</p>
+      <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
+    </form>
+  </section>
+  <section data-tab="Call list">
+    <div class="panel"><h2>Call list</h2>
+      <table><thead><tr><th>#</th><th>Name</th><th>Type</th><th>ID</th><th>Fleet</th><th>System</th><th>Revert mode</th><th>Ack</th><th>Strip PL</th><th></th></tr></thead><tbody id="calls"></tbody></table>
+      <div class="row"><button type="button" id="addCall">Add</button></div></div>
+  </section>
+  <div class="panel" id="changes" hidden></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let st, sel = 0;
+
+function say(text, kind) { $("msg").textContent = text || ""; $("msg").className = "msg " + (kind || ""); }
+async function api(path, body) {
+  const o = body === undefined ? {} : { method: "POST", headers: { "X-Mrss": "1" }, body: body instanceof ArrayBuffer ? body : JSON.stringify(body) };
+  const r = await fetch(path, o), j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+// change sends one edit; what the server refuses is shown and nothing changes.
+async function change(body, done) {
+  try { st = await api("/api/gm300/edit", body); render(); say(done || "Applied. Save writes the file.", "ok"); return true; }
+  catch (e) { say(e.message, "err"); return false; }
+}
+function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function fill(s, list, v) { s.replaceChildren(...list.map(x => Array.isArray(x) ? el("option", { value: x[0], textContent: x[1] }) : el("option", { value: x, textContent: x }))); if (v !== undefined) s.value = v; }
+const mhz = hz => hz ? (hz / 1e6).toFixed(5) : "";
+function hz(id, blank) {
+  const v = $(id).value.trim(), n = Math.round(Number(v) * 1e6);
+  if (!v && blank) return 0;
+  if (!v || !(n > 0)) throw new Error(`“${v}” is not a frequency in MHz`);
+  return n;
+}
+function num(e) { const v = e.value.trim(), n = Number(v); if (!v || !Number.isFinite(n)) throw new Error(`“${v}” is not a number`); return n; }
+function int(e) { const n = num(e); if (!Number.isInteger(n)) throw new Error(`“${e.value}” is not a whole number`); return n; }
+
+function codes(d, q) {
+  const t = $(d + "Type").value, s = $(d + "Code");
+  fill(s, t === "TPL" ? st.Tones.map(x => x.toFixed(1)) : t === "CSQ" ? [] : st.Choices.dpl);
+  s.disabled = t === "CSQ";
+  if (q && q.Type === t) s.value = t === "TPL" ? q.Tone.toFixed(1) : q.Code;
+  $("bclText").textContent = $("rxType").value === "CSQ" ? "Transmit inhibit on busy" : "Busy channel lockout";
+}
+function squelch(d) {
+  const Type = $(d + "Type").value, v = $(d + "Code").value;
+  return { Type, Tone: Type === "TPL" ? Number(v) : 0, Code: Type.endsWith("DPL") ? v : "" };
+}
+
+function render() {
+  $("main").hidden = false;
+  $("product").textContent = "Radius " + (st.Family || "GM300 family");
+  $("info").textContent = `${st.Name} · ${st.Model.Number}, ${st.Model.Watts} W, ${(st.Model.Low / 10).toFixed(1)}–${(st.Model.High / 10).toFixed(1)} MHz · serial ${st.Serial}`;
+  $("revert").disabled = !st.Changed;
+  sel = Math.min(sel, st.Modes.length - 1);
+  $("modes").replaceChildren(...st.Modes.map((m, i) => {
+    const b = el("button", { type: "button", onclick: () => { sel = i; render(); } }, el("span", { textContent: `${i + 1}  (${m.Name})` }), el("span", { textContent: mhz(m.Rx) }));
+    b.setAttribute("aria-current", i === sel); return b;
+  }));
+  $("modeCount").textContent = `${st.Modes.length} of ${st.Model.Modes}`;
+  $("addMode").disabled = st.Modes.length >= st.Model.Modes;
+  fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls();
+  $("changes").hidden = !st.Changed;
+  $("changes").replaceChildren(el("strong", { textContent: "Changes since opened" }), el("ul", {}, ...(st.Changes || []).map(c => el("li", { textContent: c }))));
+}
+function fillMode() {
+  const m = st.Modes[sel];
+  $("modeTitle").textContent = "Mode " + (sel + 1);
+  $("name").value = m.Name; $("rx").value = mhz(m.Rx); $("tx").value = mhz(m.Tx);
+  for (const [d, q] of [["rx", m.RxSq], ["tx", m.TxSq]]) { fill($(d + "Type"), st.Choices.squelch, q.Type); codes(d, q); }
+  $("rxSys").value = m.RxSystem; $("txSys").value = m.TxSystem; $("tot").value = m.TOT;
+  $("bcl").checked = m.BCL; $("local").checked = m.Local;
+  $("scanList").replaceChildren(...st.Modes.map((x, i) => el("label", {}, el("input", { type: "checkbox", value: i + 1, checked: (m.ScanList || []).includes(i + 1) }), ` ${i + 1} (${x.Name})`)));
+}
+function fillScan() {
+  const s = st.Scan;
+  fill($("pri2"), [[0, "Off"], ...st.Modes.map((m, i) => [i + 1, `${i + 1} (${m.Name})`])], s.Priority2);
+  fill($("speed"), st.Choices.speed, s.Speed);
+  $("sample").value = s.SampleRate; $("hang").value = s.HangTime;
+  $("oneShot").checked = s.OneShotPL; $("chTone").checked = s.ChannelTone; $("userPri2").checked = s.UserPri2; $("talkBack").checked = s.TalkBack;
+}
+function fillWide() { $("rekey").checked = st.Wide.TOTRekey; $("monitor").checked = st.Wide.ForcedMonitor; $("handset").checked = st.Wide.Handset; }
+function fillAcc() {
+  const a = st.Acc;
+  fill($("ext"), st.Choices.ext, a.External); $("delay").value = a.Delay;
+  $("extNote").textContent = a.Custom ? "with pins changed by hand" : "";
+  $("pins").replaceChildren(...a.Pins.map(p => {
+    const f = el("select", { ariaLabel: `Pin ${p.Pin} function` }), l = el("select", { ariaLabel: `Pin ${p.Pin} active level` });
+    const fs = st.PinFuncs[p.Pin]; // none for pin 14, which follows the accessory
+    fill(f, fs.includes(p.Function) ? fs : [p.Function, ...fs], p.Function); f.disabled = !fs.length;
+    fill(l, [["true", "High"], ["false", "Low"]], String(p.High));
+    const d = el("input", { type: "checkbox", checked: p.Debounce, ariaLabel: `Pin ${p.Pin} debounce` });
+    return el("tr", {}, el("td", { textContent: p.Pin }), el("td", {}, f), el("td", { textContent: p.Output ? "out" : "in" }), el("td", {}, d), el("td", {}, l));
+  }));
+}
+function fillCalls() {
+  $("calls").replaceChildren(...st.Calls.map((c, i) => {
+    const t = (v, w) => el("input", { value: v, size: w }), box = v => el("input", { type: "checkbox", checked: v });
+    const name = t(c.Name, 3), type = el("select"), id = t(c.ID, 5), fleet = t(c.Fleet, 2), sys = t(c.System, 2), rev = el("select"), ack = box(c.Acknowledge), pl = box(c.StripPL);
+    fill(type, st.Choices.callTypes, c.Type);
+    fill(rev, [[0, "None"], ...st.Modes.map((m, k) => [k + 1, `${k + 1} (${m.Name})`])], c.Revert);
+    const rule = () => { // the fields each type has, as RSS's screen
+      const v = type.value; ack.disabled = v !== "INDIVIDUAL"; if (ack.disabled) ack.checked = false;
+      id.disabled = v === "ALL CALL"; fleet.disabled = v !== "GROUP";
+    };
+    type.onchange = rule; rule();
+    const apply = el("button", { type: "button", textContent: "Apply", onclick: () => {
+      try {
+        change({ Op: "call", I: i, Call: { Name: int(name), System: int(sys), Revert: Number(rev.value), Acknowledge: ack.checked, StripPL: pl.checked,
+          Type: type.value, ID: id.disabled ? "" : id.value.trim().toUpperCase(), Fleet: fleet.disabled ? "" : fleet.value.trim().toUpperCase() } });
+      } catch (e) { say(e.message, "err"); }
+    } });
+    const del = el("button", { type: "button", textContent: "Delete", onclick: () => change({ Op: "deleteCall", I: i }, "Deleted.") });
+    [name, type, id, fleet, sys, rev, ack, pl].forEach((e, k) => e.ariaLabel = `Call ${i + 1} ` + ["name", "type", "ID", "fleet", "system", "revert mode", "acknowledge expected", "strip PL"][k]);
+    return el("tr", {}, ...[i + 1, name, type, id, fleet, sys, rev, ack, pl, el("span", {}, apply, " ", del)].map(x => el("td", {}, x)));
+  }));
+}
+
+// form sends what read returns when f is applied; Reset fills it again.
+function form(f, fillIt, read) {
+  $(f).onsubmit = e => { e.preventDefault(); try { change(read()); } catch (err) { say(err.message, "err"); } };
+  $(f).onreset = e => { e.preventDefault(); fillIt(); };
+}
+form("modeForm", fillMode, () => ({ Op: "mode", I: sel, Mode: { Name: int($("name")), Rx: hz("rx"), Tx: hz("tx", true), RxSq: squelch("rx"), TxSq: squelch("tx"),
+  BCL: $("bcl").checked, Local: $("local").checked, TOT: int($("tot")), RxSystem: int($("rxSys")), TxSystem: int($("txSys")), Phone: st.Modes[sel].Phone,
+  ScanList: [...$("scanList").querySelectorAll("input:checked")].map(x => Number(x.value)) } }));
+form("scanForm", fillScan, () => ({ Op: "scan", Scan: { Priority2: Number($("pri2").value), SampleRate: num($("sample")), HangTime: num($("hang")), Speed: $("speed").value,
+  OneShotPL: $("oneShot").checked, ChannelTone: $("chTone").checked, UserPri2: $("userPri2").checked, TalkBack: $("talkBack").checked } }));
+form("wideForm", fillWide, () => ({ Op: "wide", Wide: { TOTRekey: $("rekey").checked, ForcedMonitor: $("monitor").checked, Handset: $("handset").checked } }));
+form("accForm", fillAcc, () => ({ Op: "acc", Acc: { External: st.Acc.External, Delay: num($("delay")), Pins: [...$("pins").children].map((tr, i) => {
+  const [f, l] = tr.querySelectorAll("select"); return { Pin: st.Acc.Pins[i].Pin, Function: f.value, Debounce: tr.querySelector("input").checked, High: l.value === "true" }; }) } }));
+$("ext").onchange = async () => { if (!await change({ Op: "external", Acc: { External: $("ext").value } })) fillAcc(); };
+for (const d of ["rx", "tx"]) $(d + "Type").onchange = () => codes(d, st.Modes[sel][d === "rx" ? "RxSq" : "TxSq"]);
+$("copyRx").onclick = () => { $("tx").value = $("rx").value; };
+$("addMode").onclick = async () => {
+  const used = st.Modes.map(m => m.Name); let n = 1; while (used.includes(n)) n++;
+  if (await change({ Op: "addMode", I: sel, After: st.Modes.length, Name: n }, "Added.")) { sel = st.Modes.length - 1; render(); }
+};
+$("addCall").onclick = () => change({ Op: "addCall" }, "Added.");
+$("revert").onclick = async () => { try { st = await api("/api/gm300/revert", {}); render(); say("Back to the file as opened.", "ok"); } catch (e) { say(e.message, "err"); } };
+$("save").onclick = async () => { try { const j = await api("/api/gm300/save", { Name: $("saveName").value.trim() }); say(`Saved ${j.path} at ${j.at}.`, "ok"); } catch (e) { say(e.message, "err"); } };
+$("open").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0]; if (!f || (st && st.Changed && !confirm("Discard the unsaved changes?"))) return;
+  try { await api("/api/open?name=" + encodeURIComponent(f.name), await f.arrayBuffer()); location.reload(); } catch (e) { say(e.message, "err"); }
+};
+
+const tabs = [...document.querySelectorAll("[data-tab]")];
+function show(k) { tabs.forEach((t, i) => { t.hidden = i !== k; $("tabs").children[i].setAttribute("aria-selected", i === k); $("tabs").children[i].tabIndex = i === k ? 0 : -1; }); }
+tabs.forEach((t, i) => { const b = el("button", { type: "button", role: "tab", textContent: t.dataset.tab, onclick: () => show(i) }); t.setAttribute("role", "tabpanel"); t.setAttribute("aria-label", t.dataset.tab); $("tabs").append(b); });
+$("tabs").onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d) return; const k = (tabs.findIndex(t => !t.hidden) + d + tabs.length) % tabs.length; show(k); $("tabs").children[k].focus(); };
+show(0);
+api("/api/gm300").then(j => { st = j; render(); }).catch(e => say(e.message, "err"));
+</script>
+</body>
+</html>

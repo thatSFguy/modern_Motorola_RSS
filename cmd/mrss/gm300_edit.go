@@ -483,39 +483,52 @@ func onOffText(b bool) string {
 
 // gmShow prints everything mrss reads.
 func gmShow(a *gm300.Archive) error {
-	ms, err := a.Modes()
+	ls, err := gmLines(a)
 	if err != nil {
 		return err
 	}
 	if m, ok := a.Model(); ok {
 		fmt.Printf("%s %s, %d W, %.1f-%.1f MHz, holds %d modes\n", m.Family(), m.Number, m.Watts, float64(m.Low)/10, float64(m.High)/10, m.Modes)
 	}
+	for _, l := range ls {
+		fmt.Println(l)
+	}
+	return nil
+}
+
+// gmLines describes every setting mrss reads, a line each. The UI lists
+// the lines that differ as the changes.
+func gmLines(a *gm300.Archive) ([]string, error) {
+	var ls []string
+	ms, err := a.Modes()
+	if err != nil {
+		return nil, err
+	}
 	for i, m := range ms {
-		fmt.Println(gmModeText(i+1, m))
+		ls = append(ls, gmModeText(i+1, m))
 	}
 	w, err := a.RadioWide()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Println(gmWideText(w))
-	if s, err := a.Scan(); err != nil {
-		return err
-	} else {
-		fmt.Println(gmScanText(s))
+	s, err := a.Scan()
+	if err != nil {
+		return nil, err
 	}
 	c, err := a.Accessory()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Print(gmAccText(c))
 	cs, err := a.Calls()
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ls = append(ls, gmWideText(w), gmScanText(s))
+	ls = append(ls, strings.Split(strings.TrimSuffix(gmAccText(c), "\n"), "\n")...)
 	for i, c := range cs {
-		fmt.Println(gmCallText(i+1, c))
+		ls = append(ls, gmCallText(i+1, c))
 	}
-	return nil
+	return ls, nil
 }
 
 func gmModeText(n int, m gm300.Mode) string {

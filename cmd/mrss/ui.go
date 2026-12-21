@@ -18,6 +18,7 @@ import (
 
 	"github.com/thatSFguy/modern_Motorola_RSS/archive"
 	"github.com/thatSFguy/modern_Motorola_RSS/codeplug"
+	"github.com/thatSFguy/modern_Motorola_RSS/gm300"
 	"github.com/thatSFguy/modern_Motorola_RSS/radio"
 )
 
@@ -31,8 +32,9 @@ type session struct {
 	name string
 	orig []byte
 	a    *archive.Archive
-	dir  string // where Save writes, beside the opened file
-	job  *job   // the radio read or write running, or the last one
+	g    *gm300.Archive // the open file when it is a GM300-family one; a is then nil
+	dir  string         // where Save writes, beside the opened file
+	job  *job           // the radio read or write running, or the last one
 	// from[i] is the mode, as opened, that mode i came from (-1: added),
 	// so the list of changes follows modes through Add and Delete.
 	from []int
@@ -61,14 +63,37 @@ func ui(args []string) error {
 	}
 	if *sim {
 		if s.a == nil {
-			return errors.New("-sim needs an ARCHIVE to load the simulated radio with")
+			return errors.New("-sim needs a 1225 ARCHIVE to load the simulated radio with")
 		}
 		s.sim = radio.NewSim(s.a.Codeplug)
 	}
+	ln, err := net.Listen("tcp", *addr)
+	if err != nil {
+		return err
+	}
+	url := fmt.Sprintf("http://%s/", ln.Addr())
+	fmt.Printf("mrss ui: open %s  (Ctrl+C to stop)\n", url)
+	if *open {
+		if err := openBrowser(url); err != nil {
+			fmt.Printf("mrss ui: could not open a browser (%v); open the address above\n", err)
+		}
+	}
+	return http.Serve(ln, s.handler())
+}
+
+// handler is the whole server: the pages and what they call.
+func (s *session) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(uiPage)
+		w.Header().Set("Cache-Control", "no-store") // the page follows the open file
+		s.mu.Lock()
+		page := uiPage
+		if s.g != nil {
+			page = gmPage
+		}
+		s.mu.Unlock()
+		w.Write(page)
 	})
 	mux.HandleFunc("GET /api/archive", s.get)
 	mux.HandleFunc("POST /api/open", s.upload)
@@ -89,18 +114,11 @@ func ui(args []string) error {
 	mux.HandleFunc("POST /api/radio/read", s.readRadioUI)
 	mux.HandleFunc("POST /api/radio/write", s.writeRadioUI)
 	mux.HandleFunc("POST /api/job/confirm", s.confirmJob)
-	ln, err := net.Listen("tcp", *addr)
-	if err != nil {
-		return err
-	}
-	url := fmt.Sprintf("http://%s/", ln.Addr())
-	fmt.Printf("mrss ui: open %s  (Ctrl+C to stop)\n", url)
-	if *open {
-		if err := openBrowser(url); err != nil {
-			fmt.Printf("mrss ui: could not open a browser (%v); open the address above\n", err)
-		}
-	}
-	return http.Serve(ln, localOnly(mux))
+	mux.HandleFunc("GET /api/gm300", s.getGM)
+	mux.HandleFunc("POST /api/gm300/edit", s.editGM)
+	mux.HandleFunc("POST /api/gm300/revert", s.revertGM)
+	mux.HandleFunc("POST /api/gm300/save", s.saveGM)
+	return localOnly(mux)
 }
 
 // localOnly refuses requests whose Host is not a loopback name, so a web
@@ -127,6 +145,9 @@ func localOnly(h http.Handler) http.Handler {
 }
 
 func (s *session) open(name string, b []byte) error {
+	if len(b) == gm300.Size {
+		return s.openGM(name, b)
+	}
 	a, err := archive.Decode(b)
 	if err != nil {
 		return notYet(b, err)
@@ -137,7 +158,7 @@ func (s *session) open(name string, b []byte) error {
 	if _, err := codeplug.Parse(a.Codeplug[:]); err != nil {
 		return err
 	}
-	s.name, s.orig, s.a = name, append([]byte(nil), b...), a
+	s.name, s.orig, s.a, s.g = name, append([]byte(nil), b...), a, nil
 	s.resetOrigin()
 	return nil
 }
@@ -174,6 +195,7 @@ type wasJSON struct {
 
 type stateJSON struct {
 	Open    bool       `json:"open"`
+	GM300   bool       `json:"gm300,omitempty"` // a GM300-family file is open: the page at / is another
 	Name    string     `json:"name,omitempty"`
 	Dir     string     `json:"dir,omitempty"`
 	Serial  string     `json:"serial,omitempty"`
@@ -217,7 +239,7 @@ type stateJSON struct {
 // state describes the session; the caller holds s.mu.
 func (s *session) state() stateJSON {
 	if s.a == nil {
-		return stateJSON{}
+		return stateJSON{GM300: s.g != nil}
 	}
 	c, _ := codeplug.Parse(s.a.Codeplug[:])
 	o, _ := archive.Decode(s.orig)

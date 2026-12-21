@@ -121,7 +121,7 @@
   <span class="k" id="radioNote">Reads are saved as MR… and backups as MB…, beside the open file.</span>
 </div>
 <div class="msg" id="msg"></div>
-<div id="empty" class="panel" style="margin:16px">Read the radio, or open an RSS archive (a 700-byte file such as MM-RADIO), to see its modes.<br>
+<div id="empty" class="panel" style="margin:16px">Read the radio, or open an RSS archive (a 700-byte file such as MM-RADIO, or a 2560-byte one from the GM300 family), to see its modes.<br>
   The file you open is never changed: Save writes a new file beside it.</div>
 <main id="main" hidden>
   <div class="tabs" role="tablist" aria-label="Codeplug sections">
@@ -733,7 +733,9 @@ $("file").onchange = async () => {
   const f = $("file").files[0]; if (!f) return;
   if (st && st.changed && !confirm("Discard the unsaved changes?")) return;
   try {
-    await load(await api("/api/open?name=" + encodeURIComponent(f.name), { method: "POST", body: await f.arrayBuffer() }), true);
+    const j = await api("/api/open?name=" + encodeURIComponent(f.name), { method: "POST", body: await f.arrayBuffer() });
+    if (j.gm300) { location.reload(); return; } // another family, another page
+    await load(j, true);
     say(`Opened ${f.name}.`, "ok");
   } catch (err) { say(err.message, "err"); }
   $("file").value = "";
