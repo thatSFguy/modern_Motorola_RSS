@@ -23,13 +23,13 @@ has not been tried on a Mac.
 
 ## Next
 
-1. On the radio: check a new mode, a squelch tone and the scan list on the
-   bench radio.
+1. On a radio: check a new mode, a squelch tone and the scan list.
 2. RSS checks each block's sum and nothing else (docs/CODEPLUG.md,
    CHECKCHECKSUMS), but the radio may check more: try a layout RSS never made
-   on the bench radio before trusting it.
+   on a spare radio before trusting it.
 3. Other models and families: docs/MODELS.md (P1225, R1225, other M1225
-   bands), docs/gm300/ (GM300 family) and the CDM750/1250 (not started).
+   bands), docs/gm300/ (GM300 family: files done, needs a radio) and the
+   CDM750/1250 (not started: needs its CPS to compare with).
 
 The GM300's other signalling types (Select V, DTMF-Phone, QCII, DTMF, STAR)
 can be decoded without a radio, from a codeplug that uses them opened in RSS.

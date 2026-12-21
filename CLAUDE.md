@@ -13,3 +13,5 @@
   archive RSS can open. A bad codeplug write can leave the radio needing RSS
   to recover.
 - Releases: push a `v*` tag; .github/workflows/release.yml builds Windows, macOS and Linux binaries and publishes them. No CI on ordinary pushes.
+- Before each commit, look for serials by their shape: `git grep --cached -nE '\b[0-9]{3}[A-Z]{3}[0-9A-Z]{4}\b'` may show only made-up ones (869XXX0001, 123ABC4567, 123TSS…). No notes about the maintainer's own radios, files or setup either: those go in archives/.
+- .claude/ is local and ignored by git. If it is there: to add a radio or decode a new screen, follow .claude/skills/add-radio, and when an error is found, add it and its fix to its pitfalls.md.

@@ -14,3 +14,5 @@ MRSS/
 /mrss
 # Python bytecode from the VM scripts.
 __pycache__/
+# Claude Code's skills and settings stay on the maintainer's computer.
+/.claude/

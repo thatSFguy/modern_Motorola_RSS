@@ -6,7 +6,7 @@ in GM300.EXE's code and reproduced on every RSS-saved file tried),
 **FROM THE EXE** (read in the code, no file shows it yet), **SEEN** (true of
 the files tried, not found in the code).
 
-Files tried: the two sample archives shipped with the RSS (2560 bytes
+Files tried: codeplugs of real radios, and the two sample archives shipped with the RSS (2560 bytes
 each). Code: `gm300/`. Test gate: `MRSS_GM300_ARCHIVES=<folder> go test
 ./gm300/` decodes every 2560-byte file there and re-encodes it with its own
 key, byte for byte.
