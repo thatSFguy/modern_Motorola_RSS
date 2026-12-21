@@ -1,5 +1,7 @@
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gm import *
+# Run before goto() checked the cursor's column: scan_hang_down changed Scan
+# Speed, scan_talkback_down User PRI 2, and acc_pin4_debounce pin 4's level.
 restart_rss()
 B = [
     (44, 'scan_hang_down', scan_options, [('goto', 'Scan Hang Time'), 'down', 'ret']),

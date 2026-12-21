@@ -38,6 +38,9 @@ takes one client at a time: do not read the screen while a batch runs.
 - RSS saves under the radio's serial: save into a separate folder each time
   (`save_to`). Each folder RSS reads needs a copy of GM300.DBF, or RSS
   says it is empty.
+- Two fields can share a row. `goto()` checks the column, and `exp()` logs
+  the screen as saved: compare that text with the change you meant.
+- A save needs an empty folder in rss/E, made before the VM boots.
 - RSS runs out of DOS memory after about 40 loads; the batches restart it
   every 20.
 - Saved archives carry the sample radio's serial: they stay in archives/.

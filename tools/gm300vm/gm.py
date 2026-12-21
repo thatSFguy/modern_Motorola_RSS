@@ -125,9 +125,16 @@ def path(p):
 def load_base(p='D:\\ARCHIVE'):
     """GET the first archive listed in folder P (the base)."""
     main_menu(); keys('f3'); wait('GET / SAVE MENU'); time.sleep(1)
-    keys('f3'); wait('GET FILE'); time.sleep(1)
+    keys('f3'); wait('GET FILE|Will Be Lost'); time.sleep(1)
+    if 'Will Be Lost' in text():  # unsaved changes: F2 drops them, on this box only
+        keys('f2'); wait('GET FILE'); time.sleep(1)
     if 'Path Does Not Exist' not in text():
-        keys('f2'); wait('Enter Path Name'); time.sleep(0.5)
+        keys('f2')
+        try:
+            wait('Enter Path Name', 10)
+        except SystemExit:  # a missed key: F2 is CHANGE ARCHIVE on this screen
+            wait('GET FILE', 1); keys('f2'); wait('Enter Path Name')
+        time.sleep(0.5)
     path(p); wait('RADIO SERIAL NUMBERS'); time.sleep(1)
     keys('f8'); wait('GET / SAVE MENU|Error Number')
     if 'Error Number' in text():
@@ -175,13 +182,55 @@ scan_options = rw_sub('f7', 'RADIO-WIDE SCAN OPTIONS')
 accessory = rw_sub('f9', 'ACCESSORY CONNECTOR CONFIG')
 
 
+def on(label):
+    """Is the cursor on LABEL's own field? Two fields can share a row, so
+    the label must be the nearest one left of the cursor."""
+    r, c = cursor()
+    l = lines()[r]
+    i = l.find(label)
+    if i < 0 or i > c:
+        return False
+    # between the label and the cursor: dots, spaces and the value only
+    return not re.search(r'\S\s{2,}[A-Z][A-Za-z]+ ?[A-Za-z0-9 ]*(\([a-z]+\))?\.{2,}', l[i:c + 1])
+
+
 def goto(label, n=40):
-    """Press Enter until the cursor is on the row with LABEL."""
+    """Press Enter until the cursor is on LABEL's field."""
     for _ in range(n):
-        if label in field():
+        if on(label):
             return
         keys('ret'); time.sleep(0.4)
     raise SystemExit('field %r not found' % label)
+
+
+def at(r, c):
+    """Press Enter until the cursor is at row R, column C (tables, where a
+    label is not enough)."""
+    for _ in range(40):
+        if cursor() == (r, c):
+            return
+        keys('ret'); time.sleep(0.4)
+    raise SystemExit('no field at %d,%d' % (r, c))
+
+
+def value(label):
+    """The value shown after LABEL, up to the next column."""
+    l = next(x for x in lines() if label in x)
+    return re.split(r'\s{2,}', re.sub(r'^.*?\.{2,}', '', l[l.index(label):]).strip())[0]
+
+
+def values(label, n=60, key='down'):
+    """Step LABEL's field through its choices (nothing is saved)."""
+    goto(label)
+    seen = [value(label)]
+    for _ in range(n):
+        keys(key); time.sleep(0.5)
+        v = value(label)
+        if v == seen[0]:
+            break
+        seen.append(v)
+    print(label, '->', seen, flush=True)
+    return seen
 
 
 ORACLE = os.path.join(V, '..', 'gm300-oracle')
@@ -189,7 +238,7 @@ ORACLE = os.path.join(V, '..', 'gm300-oracle')
 
 def exp(n, name, screen_fn, seq):
     """Load the base, open a screen, play SEQ (key names; ('t', s) types
-    s; ('goto', label) moves to a field), save into D:\\E\\n and copy the
+    s; ('goto', label) moves to a field, ('at', row, col) to a table cell), save into D:\\E\\n and copy the
     file to archives/gm300-oracle/NAME.bin, logging what was done."""
     import glob, json, shutil
     load_base(); screen_fn()
@@ -198,6 +247,8 @@ def exp(n, name, screen_fn, seq):
             typ(k[1])
         elif isinstance(k, tuple) and k[0] == 'goto':
             goto(k[1])
+        elif isinstance(k, tuple) and k[0] == 'at':
+            at(k[1], k[2])
         else:
             keys(k)
         time.sleep(0.5)
@@ -211,7 +262,7 @@ def exp(n, name, screen_fn, seq):
     shutil.copy(got[0], os.path.join(ORACLE, name + '.bin'))
     with open(os.path.join(ORACLE, 'log.jsonl'), 'a') as lf:
         lf.write(json.dumps({'n': n, 'name': name, 'seq': seq, 'screen': after}) + '\n')
-    print('saved', name)
+    print('saved', name, flush=True)
 
 
 def probe(folder, screens=(('mode', None),)):

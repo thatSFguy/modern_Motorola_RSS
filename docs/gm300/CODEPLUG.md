@@ -10,35 +10,36 @@ How the saves were made: tools/gm300vm (FreeDOS under QEMU, the RSS on a
 virtual FAT drive, screens read as text from VGA memory). RSS saves the same
 codeplug identically except for the random key byte (CONFIRMED, two saves).
 
-## Records
+## Blocks (CONFIRMED)
 
-From 0x200 the codeplug is a chain of records, each with a checksum at +2
-that makes the record's bytes sum to 0 (CONFIRMED for the first: RSS
-rejects a file whose other records were changed without their own
-checksum, "Error Number 58 ... Radio Code Plug Error"). Spans, from the
-zero sums in both samples (INFERRED except A):
+The same scheme as the 1225 family (docs/CODEPLUG.md). A table of
+big-endian addresses at 0x6a says where each block is: address 0x7800 is
+image offset 0x200, and 0 means the radio has no such block. Every block
+sums to 0 mod 256, in both sample archives and every save.
 
-| Record | Span (base sample) | Bytes 0-1 | Notes |
-|---|---|---|---|
-| A | 0x200-0x214 (21 bytes) | 2f 01 | Mode 1 (CONFIRMED) |
-| B | 0x215-0x22e | 5a 01 | ? (every byte from 0x215 refused when only A's checksum was fixed) |
-| C | 0x22f-0x23b | 10 43 | Radio-wide scan options; checksum moved at 0x23b, its last byte |
-| D | 0x23c-0x256 | 30 02 | Call list: two 12-byte entries (IDs 2222, 3333); missing in the other sample |
-| E | 0x257-0x26c | 50 06 | Accessory connector; identical in both samples |
+| Address at | Block | Type | Length | Check byte |
+|---|---|---|---|---|
+| 0x6a | Modes | 2f | 3 + 18 per mode (one mode seen) | +2 |
+| 0x6c | Signalling systems (MDC-1200 seen; fields not decoded) | 5a | 26 with one system | +2 |
+| 0x6e | Scan options | 10 | 13 | last byte (+0x0c) |
+| 0x70 | 0 in every archive seen | | | |
+| 0x72 | Call list | 30 | 3 + 12 per entry | +2 |
+| 0x74 | Accessory connector | 50 | 22 | +9 |
 
-The checksum is not always at +2: the byte RSS adjusted was 0x23b in C
-and 0x243 in D (one change per save, CONFIRMED). Take the compensating
-byte from a save before writing an encoder for a record.
+Byte +1 of the mode, signalling and call list blocks is the entry count.
+0x76 is the check byte of 0x12-0x76, so a moved block changes it too.
 
-After the last record: 0xff in the samples (RSS fills it with its own
-copyright text when it saves; meaningless).
+When a block grows or shrinks, RSS moves everything after it, addresses
+included. After the last block: 0xff in the samples (RSS fills part of it
+with its own copyright text when it saves; meaningless, and moved with the
+rest).
 
 ### Mode 1 record (A): 0x200-0x214
 
 | Offset | What | |
 |---|---|---|
 | +0x00 | 0x2f: not a length; changing it is not yet tried | |
-| +0x01 | 0x01: the mode number? | INFERRED |
+| +0x01 | 0x01: how many modes, as in the other blocks | INFERRED (only one-mode archives seen) |
 | +0x02 | Checksum: the record's 21 bytes sum to 0 mod 256 | CONFIRMED (every save) |
 | +0x03 | Name: the number shown as the mode's name, decimal | CONFIRMED (reverse mapping) |
 | +0x04-05 | Rx frequency word, big-endian (below) | CONFIRMED, 16 frequencies |
@@ -85,22 +86,69 @@ change to RSS's base save and must match the file RSS saved, byte for byte
 (key aside). `mode_unit_test.go` runs without the saves, on a synthetic
 mode built as RSS stores one.
 
-### Other screens (one change per save, CONFIRMED moves; meaning INFERRED)
+### Radio Wide, Scan, Call List, Accessory (CONFIRMED)
 
-| Screen, change | Bytes moved (base > saved) | Checksum byte |
+`gm300/screens.go` and `accessory.go` read and write these.
+`TestScreensMatchRSS` (MRSS_GM300_ORACLE) takes the settings from the text
+of RSS's own screen for each of 93 saves, sets them on the base, and must
+give RSS's file byte for byte; `screens_unit_test.go` runs in `make check`.
+
+**Radio Wide** (in the block 0x12-0x76):
+
+| Field | Where | Values |
 |---|---|---|
-| Radio Wide: TOT Rekey Off > 6.0 s | 0x67 e0>e1 (low bits: rekey step) | 0x76 |
-| Radio Wide: Forced Monitor Off > On | 0x66 00>6a, 0x67 e0>e2 (bit 1) | 0x76 |
-| Radio Wide: Handset N > Y | 0x64 00>80 (bit 7) | 0x76 |
-| Scan: Hang Time 2.5 > next | 0x230 43>00 | 0x23b |
-| Scan: Talk Back Y > N | 0x234 10>11 (bit 0) | 0x23b |
-| Scan: Priority 2 Mode Off > next | 0x233 ff>00 | 0x23b |
-| Call List entry 1: Strip PL N > Y | 0x23e 45>05 (bit 6) | 0x243 |
-| Call List entry 1: Acknowledge Y > N | 0x23e 45>c7, 0x245 83>81 | 0x243 |
-| Accessory: pin 4 debounce No > Yes | 0x25f 00>80 (bit 7), 0x260 59>19, 0x26b c0>80 | 0x260 or 0x26b: unclear |
+| TOT Rekey Time | 0x67 bit 0x01 | Off, 6.0 s (the only two) |
+| Forced Monitor | 0x67 bit 0x02, and 0x66 | On writes 0x6a to 0x66, Off 0 |
+| Handset | 0x64 bit 0x80 | |
+
+**Scan options** (offsets in the block):
+
+| Field | Where | Values |
+|---|---|---|
+| Scan Speed | +1 | 43 Normal, 00 Slow, 84 Fast |
+| Priority Sampling Rate | +2 | seconds x 60; 0.5-4.2 s |
+| Scan Hang Time | +3 | seconds x 60 + 6; 0.0-4.1 s |
+| Priority 2 Mode | +4 | mode - 1; ff Off |
+| Flags | +5 | 0x40 1 Shot PL (clear: Continuous), 0x10 Talk Back, 0x02 Priority Channel Tone, 0x01 User PRI 2 Allowed |
+
+**Call list entry** (12 bytes, first byte 2e):
+
+| Field | Where | Values |
+|---|---|---|
+| Display Name | +1 | 1-100; RSS refuses others |
+| Revert Mode | +2 | mode; 0 None |
+| Signalling System | +3 | 1 (the only one in the samples) |
+| Acknowledge Expected | +4 bit 0x80 and +6 bit 0x02 | Individual only: another ID type clears it |
+| Strip PL | +4 bit 0x40 | |
+| ID | +10, +11 | Individual: four hex digits, not 0000 nor starting E or F. All Call: ffff. Fleet: E, fleet digit, ff. Group: E, fleet digit, two group digits |
+
+RSS takes FF as a group; it would be stored as the whole fleet, so mrss
+refuses it. Add appends an entry named after its number, with ID 1111.
+Delete leaves the other names alone; deleting the last entry removes the
+block, and Add then makes it again before the accessory block. RSS saved a
+list of 100; whether a radio holds that many is not known.
+
+**Accessory connector**:
+
+| Field | Where | Values |
+|---|---|---|
+| External Accessory | +6 | 1-18, in RSS's order (extTypes in accessory.go) |
+| Power-Up Delay | +7 | seconds / 0.017 + 1; 0-4.301 s |
+| Custom | +8 bit 0x80 | set by any pin change, even one changed back; not by the delay |
+| Pins 6, 9, 8, 12, 14, 4 | +0x0a on, two bytes each | 0x80 output, 0x40 active high, 0x20 debounce; then the function (pinFuncs in accessory.go) |
+
+Choosing an accessory type sets all six pins to that type's, clears Custom
+and puts the delay back to 0.187 s. Pin 4 takes only outputs, 6 and 9 only
+inputs, 8 and 12 either; pin 14's function comes with the type.
+
+Earlier notes here had three of these wrong: the saves named
+`scan_hang_down`, `scan_talkback_down` and `acc_pin4_debounce` changed
+Scan Speed, User PRI 2 Allowed and pin 4's level. Two fields share a row
+on those screens, and the script stopped on the wrong one.
 
 The Radio Wide screen also shows the model's band (UHF 438.0-470.0 MHz),
-power (10 W), squelch (Coded) and mode count; where they live is not known.
+power (10 W), squelch (Coded) and mode count; except the count, where they
+live is not known.
 
 ## Elsewhere
 
