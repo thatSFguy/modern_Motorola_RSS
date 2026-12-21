@@ -13,6 +13,12 @@ def signal_system():
     keys('f7'); wait('Signalling Squelch'); time.sleep(1)
 
 
+def signal_wide():
+    main_menu(); keys('f4'); wait('CHANGE/VIEW CODEPLUG MENU'); time.sleep(1)
+    keys('f7'); wait('SIGNALLING CONFIGURATION MENU'); time.sleep(1)
+    keys('f2'); wait('SIGNALLING RADIO WIDE'); time.sleep(1)
+
+
 def down(r, c, n=1, key='down'):
     return [('at', r, c)] + [key] * n + ['ret']
 
@@ -38,6 +44,21 @@ B = [
     ('sg_ack1', down(20, R)), ('sg_ack3', down(20, R, 3)), ('sg_ackup', down(20, R, 1, 'up')),
 ]
 
+# The SIGNALLING RADIO WIDE screen (F2 on the same menu).
+W = {
+    'sr_voice': ('Voice Selcall Encode', ['down']), 'sr_alert': ('Call Alert Encode', ['down']),
+    'sr_check': ('Radio Check Encode', ['down']), 'sr_low': ('Low Battery', ['down']),
+    'sr_emer1': ('Emergency Alarm', ['down']), 'sr_emer2': ('Emergency Alarm', ['down'] * 2), 'sr_emer3': ('Emergency Alarm', ['down'] * 3),
+    'sr_revert': ('Revert Mode', ['down']),
+    'sr_reset1': ('Auto Reset Timer', ['down']), 'sr_reset5': ('Auto Reset Timer', ['up'] * 5),
+    'sr_repeat1': ('PTT Repeat Timer', ['down']), 'sr_repeat5': ('PTT Repeat Timer', ['up'] * 5),
+    'sr_hold1': ('Tx Hold Time', ['down']), 'sr_hold5': ('Tx Hold Time', ['up'] * 5),
+    'sr_list1': ('Call List Time Out', ['down']), 'sr_list5': ('Call List Time Out', ['up'] * 5),
+    'sr_selv': ('Select V Sidetones', ['down']),
+}
+for name, (label, ks) in W.items():
+    B.append((name, [('goto', label)] + ks + ['ret']))
+
 if __name__ == '__main__':
     log = os.path.join(ORACLE, 'log.jsonl')
     done = open(log).read()
@@ -48,4 +69,8 @@ if __name__ == '__main__':
         if loads and loads % 15 == 0:
             restart_rss()
         loads += 1
-        exp(700 + i, name, signal_system, seq)
+        try:
+            exp(700 + i, name, signal_wide if name.startswith('sr_') else signal_system, seq)
+        except SystemExit as e:
+            print('FAILED', name, re.sub(r'\s+', ' ', str(e))[:500], flush=True)
+            restart_rss()
