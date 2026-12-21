@@ -16,7 +16,7 @@ import (
 // shown is the value RSS's screen shows after LABEL.
 func shown(t *testing.T, screen, label string) string {
 	t.Helper()
-	m := regexp.MustCompile(regexp.QuoteMeta(label) + `[^.\n]*?\.{2,}(\S+(?: \S+)*)`).FindStringSubmatch(screen)
+	m := regexp.MustCompile(regexp.QuoteMeta(label) + `[^.\n]*?\.+(\S+(?: \S+)*)`).FindStringSubmatch(screen)
 	if m == nil {
 		t.Fatalf("no %q on the screen", label)
 	}

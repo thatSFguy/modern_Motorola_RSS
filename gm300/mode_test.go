@@ -1,59 +1,77 @@
 package gm300
 
 import (
-	"bytes"
+	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/thatSFguy/modern_Motorola_RSS/internal/testenv"
 )
 
-func TestFreqWord(t *testing.T) {
-	for _, c := range []struct {
-		hz int64
-		w  uint16
-	}{ // seen in RSS saves (docs/gm300/CODEPLUG.md)
-		{465275000, 0x30f9}, {462562500, 0xa595}, {462550000, 0x2ed8}, {462587500, 0xa599},
-		{467562500, 0xa8b5}, {450000000, 0x250a}, {470000000, 0x34aa}, {465280000, 0x30fa},
-	} {
-		w, err := freqWord(c.hz)
-		if err != nil || w != c.w {
-			t.Errorf("%d Hz: got %#04x %v, want %#04x", c.hz, w, err, c.w)
+var scanRow = regexp.MustCompile(`(?m)^ +(\d\d) +\d+ +(Pri 1|Pri 2|Non Pri|\S+)`)
+
+// shownMode reads a mode from the text of RSS's Mode screen.
+func shownMode(t *testing.T, s string) Mode {
+	t.Helper()
+	n := func(label string) int {
+		if v := shown(t, s, label); v != "Off" {
+			return int(num(t, v))
 		}
-		if got := freqHz(c.w); got != c.hz {
-			t.Errorf("%#04x: got %d Hz, want %d", c.w, got, c.hz)
+		return 0
+	}
+	hz := func(label string) int64 {
+		w, f, _ := strings.Cut(shown(t, s, label), ".")
+		v, err := strconv.ParseInt(w+(f + "000000")[:6], 10, 64)
+		if err != nil {
+			t.Fatal(err)
 		}
+		return v
 	}
-	if _, err := freqWord(462563000); err == nil {
-		t.Errorf("off-grid frequency accepted")
+	sq := func(side string) Squelch {
+		q := Squelch{Type: shown(t, s, side+" Squelch Type")}
+		if q.Type == "CSQ" {
+			return q
+		}
+		code := strings.Fields(shown(t, s, side+" Squelch Code"))[0]
+		switch {
+		case code == "Blank":
+			q.Type = "CSQ" // DPL with no code yet saves as CSQ
+		case q.Type == "TPL":
+			q.Tone = num(t, code)
+		default:
+			q.Code = code
+		}
+		return q
 	}
+	m := Mode{Rx: hz("Rx Frequency"), Tx: hz("Tx Frequency"), RxSq: sq("Rx"), TxSq: sq("Tx"),
+		Local: shown(t, s, "Local/Distance") == "Local", TOT: n("Time Out Timer"),
+		RxSystem: n("Rx Signalling System"), TxSystem: n("Tx Signalling System"), Phone: n("Phone Signalling System")}
+	bcl := "Busy Channel Lockout"
+	if !strings.Contains(s, bcl) {
+		bcl = "Tx Inhibit on Busy" // with receive CSQ
+	}
+	m.BCL = shown(t, s, bcl) == "Y"
+	name := regexp.MustCompile(`Name\.+(\d+)`).FindStringSubmatch(s)
+	m.Name = int(num(t, name[1]))
+	return m
 }
 
-func TestTPLWords(t *testing.T) {
-	for _, c := range []struct {
-		hz     float64
-		rx, tx uint16
-	}{
-		{192.8, 0x09d9, 0x04ec}, {186.2, 0x0a32, 0x0519}, {179.9, 0x0a8e, 0x0547}, {173.8, 0x0aec, 0x0576},
-		{162.2, 0x0bb4, 0x05da}, {136.5, 0x0de8, 0x06f4}, {97.4, 0x137e, 0x09bf},
-	} {
-		if got := tplHz(rxTone / float64(c.rx)); got != c.hz {
-			t.Errorf("rx %#04x: %v, want %v", c.rx, got, c.hz)
-		}
-		if got := tplHz(txTone / float64(c.tx)); got != c.hz {
-			t.Errorf("tx %#04x: %v, want %v", c.tx, got, c.hz)
-		}
-	}
+type modeSave struct {
+	Name, Screen   string
+	Base           string // the archive it was made from, "" for base
+	Screens, Extra []string
 }
 
-// TestOracle applies each change to RSS's base save and compares with the
-// file RSS saved after making the same change on its Mode screen. Set
-// MRSS_GM300_ORACLE to the folder (archives/gm300-oracle: base.bin and one
-// NAME.bin per change).
-func TestOracle(t *testing.T) {
+func oracle(t *testing.T) (func(string) *Archive, []modeSave) {
+	t.Helper()
 	dir := testenv.Dir(t, "MRSS_GM300_ORACLE")
-	read := func(name string) *Archive {
+	load := func(name string) *Archive {
 		b, err := os.ReadFile(filepath.Join(dir, name+".bin"))
 		if err != nil {
 			t.Fatal(err)
@@ -64,66 +82,90 @@ func TestOracle(t *testing.T) {
 		}
 		return a
 	}
-	// The expected frequencies are read from the expected file's own
-	// word, so no channel is written into the test.
-	cases := map[string]func(m, want Mode) error{
-		"tot030":     func(m, _ Mode) error { return m.SetTOT(30) },
-		"tot000":     func(m, _ Mode) error { return m.SetTOT(0) },
-		"bcl_y":      func(m, _ Mode) error { m.SetBCL(true); return nil },
-		"local":      func(m, _ Mode) error { m.SetLocal(true); return nil },
-		"rx462562":   func(m, w Mode) error { return m.SetRx(w.RxHz()) },
-		"tx462562":   func(m, w Mode) error { return m.SetTx(w.TxHz()) },
-		"tx45000000": func(m, w Mode) error { return m.SetTx(w.TxHz()) },
-		"tx46756250": func(m, w Mode) error { return m.SetTx(w.TxHz()) },
-		"tx46528750": func(m, w Mode) error { return m.SetTx(w.TxHz()) },
+	f, err := os.Open(filepath.Join(dir, "log.jsonl"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, f := range []string{"rx46255000", "rx46257500", "rx46260000", "rx46258750", "rx46256500", "rx46756250",
-		"rx45000000", "rx45500000", "rx46000000", "rx46500000", "rx47000000", "rx46528750", "rx46526250", "rx46528000"} {
-		cases[f] = func(m, w Mode) error { return m.SetRx(w.RxHz()) }
-	}
-	// 6.25 kHz-step frequencies: refused until the rule for the bits RSS
-	// sometimes changes with them is known.
-	refused := map[string]bool{"rx462562": true, "tx462562": true, "tx46756250": true, "tx46528750": true,
-		"rx46258750": true, "rx46756250": true, "rx46528750": true, "rx46526250": true}
-	for name, change := range cases {
-		if _, err := os.Stat(filepath.Join(dir, name+".bin")); err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		a, want := read("base"), read(name)
-		m, err := a.Mode1()
-		if err != nil {
+	defer f.Close()
+	var out []modeSave
+	lines := bufio.NewScanner(f)
+	lines.Buffer(nil, 1<<20)
+	for lines.Scan() {
+		var l modeSave
+		if err := json.Unmarshal(lines.Bytes(), &l); err != nil {
 			t.Fatal(err)
 		}
-		wm, err := want.Mode1()
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if err := change(m, wm); err != nil {
-			if refused[name] {
-				continue
+		out = append(out, l)
+	}
+	if err := lines.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return load, out
+}
+
+func sameImage(t *testing.T, name string, a, want *Archive) {
+	t.Helper()
+	bad := 0
+	for i := range a.Image {
+		if i != keyAt && i != sumAt && a.Image[i] != want.Image[i] {
+			if bad++; bad < 12 {
+				t.Errorf("%s: byte %#x is %#02x, RSS saved %#02x", name, i, a.Image[i], want.Image[i])
 			}
-			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestModesMatchRSS sets what RSS's Mode screen showed for each of its
+// saves (tools/gm300vm/batch_mode1.py, batch_mode2.py, batch_modes.py) on
+// the base, and must get RSS's file byte for byte; reading that file must
+// give what the screen showed.
+func TestModesMatchRSS(t *testing.T) {
+	load, saves := oracle(t)
+	files, modes := 0, 0
+	for _, l := range saves {
+		screens := l.Screens
+		if screens == nil && strings.Contains(l.Screen, "CHANGE/VIEW:MODE ") {
+			screens = []string{l.Screen}
+		}
+		if len(screens) == 0 || len(l.Extra) > 0 {
+			continue // extra: scan lists and utilities, in TestModeOpsMatchRSS
+		}
+		if l.Base == "" {
+			l.Base = "base"
+		}
+		a, want := load(l.Base), load(l.Name)
+		got, err := want.Modes()
+		if err != nil || len(got) != len(screens) {
+			t.Errorf("%s: %d modes, %v; RSS shows %d", l.Name, len(got), err, len(screens))
 			continue
 		}
-		if refused[name] {
-			t.Errorf("%s: a 6.25 kHz-step frequency was accepted", name)
-		}
-		a.Image[keyAt], a.Image[sumAt] = want.Image[keyAt], want.Image[sumAt]
-		if !bytes.Equal(a.Image[:], want.Image[:]) {
-			for i := range a.Image {
-				if a.Image[i] != want.Image[i] {
-					t.Errorf("%s: byte %#x is %#02x, RSS saved %#02x", name, i, a.Image[i], want.Image[i])
+		for i, s := range screens {
+			m := shownMode(t, s)
+			if !reflect.DeepEqual(got[i], m) {
+				t.Errorf("%s: mode %d reads\n%+v, RSS shows\n%+v", l.Name, i+1, got[i], m)
+			}
+			if i > 0 {
+				if err := a.AddMode(i, 1, i+1); err != nil {
+					t.Fatal(err)
 				}
 			}
+			modes++
 		}
-	}
-	// Decoding the squelch RSS saved.
-	for name, want := range map[string]string{"base": "TPL 192.8", "rxcode_down": "TPL 186.2", "rxcode_down20": "TPL 97.4", "rxsq_down": "CSQ"} {
-		m, _ := read(name).Mode1()
-		q, err := m.RxSquelch()
-		if err != nil || q.String() != want {
-			t.Errorf("%s: Rx squelch %v %v, want %s", name, q, err, want)
+		for i, s := range screens {
+			if err := a.SetMode(i, shownMode(t, s)); err != nil {
+				t.Errorf("%s: %v", l.Name, err)
+			}
 		}
+		if l.Base != "base" { // RSS's text in the free space, which its own base has already
+			end := a.slot(slotAcc) - radioBase + imageBase + accLen
+			copy(a.Image[0x88:imageBase], want.Image[0x88:])
+			copy(a.Image[end:], want.Image[end:])
+		}
+		sameImage(t, l.Name, a, want)
+		files++
 	}
+	if files < 39 {
+		t.Errorf("only %d saves compared", files)
+	}
+	t.Logf("%d saves, %d modes", files, modes)
 }

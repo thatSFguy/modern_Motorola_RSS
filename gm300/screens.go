@@ -196,9 +196,6 @@ func (a *Archive) SetScan(n Scan) error {
 
 func isTenth(f float64) bool { return math.Abs(f*10-math.Round(f*10)) < 1e-6 }
 
-// modes is how many conventional modes the codeplug has.
-func (a *Archive) modes() int { return int(a.Image[mode1At+1]) }
-
 // CallTypes are the Call List's ID types.
 var CallTypes = []string{"INDIVIDUAL", "ALL CALL", "FLEET", "GROUP"}
 

@@ -240,8 +240,13 @@ def exp(n, name, screen_fn, seq):
     """Load the base, open a screen, play SEQ (key names; ('t', s) types
     s; ('goto', label) moves to a field, ('at', row, col) to a table cell), save into D:\\E\\n and copy the
     file to archives/gm300-oracle/NAME.bin, logging what was done."""
-    import glob, json, shutil
     load_base(); screen_fn()
+    play(seq)
+    keep(n, name, seq=seq, screen=text())
+
+
+def play(seq):
+    """Play the steps of exp()."""
     for k in seq:
         if isinstance(k, tuple) and k[0] == 't':
             typ(k[1])
@@ -252,7 +257,12 @@ def exp(n, name, screen_fn, seq):
         else:
             keys(k)
         time.sleep(0.5)
-    after = text()
+
+
+def keep(n, name, **log):
+    """Save the codeplug RSS holds into D:\\E\\n, copy the file to
+    archives/gm300-oracle/NAME.bin and log what was done."""
+    import glob, json, shutil
     save_to('D:\\E\\%03d' % n)
     time.sleep(1)
     got = [g for g in glob.glob(os.path.join(V, 'rss', 'E', '%03d' % n, '*')) if not g.lower().endswith('.dbf')]
@@ -261,7 +271,7 @@ def exp(n, name, screen_fn, seq):
     os.makedirs(ORACLE, exist_ok=True)
     shutil.copy(got[0], os.path.join(ORACLE, name + '.bin'))
     with open(os.path.join(ORACLE, 'log.jsonl'), 'a') as lf:
-        lf.write(json.dumps({'n': n, 'name': name, 'seq': seq, 'screen': after}) + '\n')
+        lf.write(json.dumps({'n': n, 'name': name, **log}) + '\n')
     print('saved', name, flush=True)
 
 

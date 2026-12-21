@@ -22,7 +22,7 @@ sums to 0 mod 256, in both sample archives and every save.
 
 | Address at | Block | Type | Length | Check byte |
 |---|---|---|---|---|
-| 0x6a | Modes | 2f | 3 + 18 per mode (one mode seen) | +2 |
+| 0x6a | Modes | 2f | 3 + 18 per mode | +2 |
 | 0x6c | Signalling systems (MDC-1200 seen; fields not decoded) | 5a | 26 with one system | +2 |
 | 0x6e | Scan options | 10 | 13 | last byte (+0x0c) |
 | 0x70 | 0 in every archive seen | | | |
@@ -37,57 +37,52 @@ included. After the last block: 0xff in the samples (RSS fills part of it
 with its own copyright text when it saves; meaningless, and moved with the
 rest).
 
-### Mode 1 record (A): 0x200-0x214
+### Modes (CONFIRMED)
 
-| Offset | What | |
-|---|---|---|
-| +0x00 | 0x2f: not a length; changing it is not yet tried | |
-| +0x01 | 0x01: how many modes, as in the other blocks | INFERRED (only one-mode archives seen) |
-| +0x02 | Checksum: the record's 21 bytes sum to 0 mod 256 | CONFIRMED (every save) |
-| +0x03 | Name: the number shown as the mode's name, decimal | CONFIRMED (reverse mapping) |
-| +0x04-05 | Rx frequency word, big-endian (below) | CONFIRMED, 16 frequencies |
-| +0x06-07 | Tx frequency word, same encoding | CONFIRMED, 6 frequencies |
-| +0x08-09 | Rx squelch code word, big-endian; TPL: round(486000 / Hz); 0 for CSQ and for a DPL with no code | CONFIRMED, 7 tones (97.4-192.8 Hz); formula INFERRED |
-| +0x0a-0b | Tx squelch code word; TPL: round(243000 / Hz) | CONFIRMED, same tones |
-| +0x0c | Squelch flags: bit 0 Tx coded, bit 2 Rx coded (0x35 TPL/TPL, 0x34 Tx CSQ, 0x30 both CSQ) | CONFIRMED |
-| +0x0d | Options: 0x04 Busy Channel Lockout on, 0x01 Local (vs DX). Bit 0x08 set by RSS for Rx TPL 179.9 and 97.4 Hz but not 192.8, 186.2, 173.8, 162.2, 136.5: meaning unknown. The 1225 RSS sets its byte 11 bit 0x08 for exactly these tones, from a save of every tone (docs/CODEPLUG.md), so the GM300 likely uses the same table (INFERRED) | CONFIRMED |
-| +0x0f | Time-out timer, seconds (0 = off?) | CONFIRMED (60, 30, 0) |
-| +0x10 | Rx Signalling System number (1 = the one system defined; others show 00/NONE) | CONFIRMED (reverse mapping) |
-| +0x11 | Tx Signalling System number, the same | CONFIRMED (reverse mapping) |
-| +0x12-14 | not shown on the Mode screen (0 in both samples) | |
+The layout is in the spec. It was worked out twice:
 
-Squelch types cycle TPL, CSQ, INV.DPL, DPL with the arrow keys. Changing
-Rx Squelch Type changes Tx Squelch Type to match: an RSS rule (CONFIRMED).
-Choosing DPL or INV.DPL leaves the code Blank, which saves exactly like CSQ;
-DPL code words and flags still need a save with a code set.
+1. One change per save on the Mode screen (batch_mode1.py, batch_mode2.py),
+   which gave the first mode's frequencies, tones and options, and left the
+   6.25 kHz step, DPL and further modes open.
+2. From GM300.EXE (2026-12-21), which answered all three. The code is Turbo
+   Pascal style, with floating point through the emulator's interrupts
+   (INT 34h-3Dh); replace them with the 8087 instructions before
+   disassembling. Offsets below are into the program after its 0x4800-byte
+   header; the constants are in the data segment, file offset 0x43e00 on.
+
+   | At | What |
+   |---|---|
+   | 0x8ed7 | writes a mode's 18 bytes |
+   | 0x8940 | frequency to word: step, then the base by band |
+   | 0x8ccc | the spur flag |
+   | 0x8e0d | DPL digits to a code word |
+   | 0x12d1a | is the tone in the list for option bit 0x08 |
+   | 0x9af3 | the size and order of the blocks |
+   | 0xc87b, 0xcc9f, 0xcd69, 0xcdfc, 0xdfa1 | the same, reading |
+   | 0x10206, 0x10297 | scan list bits, writing and reading |
+   | 0x10d88 | band code to band |
+
+   The models (number, modes, power, range) are in GM300.MDF, 21 bytes each
+   from 0x45e, ranges from 0x2ac.
+
+batch_modes.py then made saves with many modes and every squelch type to
+prove it. `TestModesMatchRSS` sets what RSS's screen showed on the base and
+must get RSS's file byte for byte.
+
+The odd case that hid the rule: RSS set bit 0x40 of byte +0x09 (+0x0c from
+the block's start) for 465.2625 and 465.2875 MHz but not 462.5625. The flag
+means "receiving near a multiple of 1.944 MHz", and on the 6.25 kHz step RSS
+takes the frequency word with its top bit still in it, so it tests a
+frequency 204.8 MHz too low.
 
 RSS ran out of DOS memory after about 40 get/save cycles in one session
 ("You Do Not Have Enough Memory"): restart it every 20 or so.
 
-### Frequency word (CONFIRMED for this model, 450-470 MHz)
-
-- On a 5 kHz step: word = f_kHz / 5 - 80518. RSS uses this whenever the
-  frequency is on the 5 kHz grid, even when it is on the 6.25 kHz grid too
-  (462.550).
-- Otherwise, on a 6.25 kHz step: word = 0x8000 | (f_kHz / 6.25 - 64389).
-
-Examples: 465.275 = 0x30f9, 462.5625 = 0xa595, 450.000 = 0x250a,
-470.000 = 0x34aa. The offsets may differ per band or model: unchecked.
-
-### Open question: 6.25 kHz frequencies and byte +0x0c
-
-Setting Rx to 465.2625 or 465.2875 (Tx 465.275) also changed +0x0c from
-0x35 to 0x65 (bits 4 and 6). Rx 462.5625, 462.5875 and 467.5625, and Tx on
-6.25 kHz steps, did not. Until the rule is known, mrss refuses
-frequencies that are only on the 6.25 kHz step.
-
 ## Code
 
-`gm300/mode.go` decodes and sets the confirmed fields.
-`MRSS_GM300_ORACLE=$PWD/archives/gm300-oracle go test ./gm300` applies each
-change to RSS's base save and must match the file RSS saved, byte for byte
-(key aside). `mode_unit_test.go` runs without the saves, on a synthetic
-mode built as RSS stores one.
+`gm300/mode.go` reads and writes the modes, `models.go` lists the models.
+`MRSS_GM300_ORACLE=$PWD/archives/gm300-oracle go test ./gm300` compares with
+RSS's saves; `mode_unit_test.go` runs without them, on a synthetic archive.
 
 ### Radio Wide, Scan, Call List, Accessory (CONFIRMED)
 
@@ -150,8 +145,8 @@ Scan Speed, User PRI 2 Allowed and pin 4's level. Two fields share a row
 on those screens, and the script stopped on the wrong one.
 
 The Radio Wide screen also shows the model's band (UHF 438.0-470.0 MHz),
-power (10 W), squelch (Coded) and mode count; except the count, where they
-live is not known.
+power (10 W), squelch (Coded) and mode count: they come from RSS's model
+file, by the model byte.
 
 ## Elsewhere
 
