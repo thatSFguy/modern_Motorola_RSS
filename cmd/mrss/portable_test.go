@@ -24,6 +24,10 @@ func portableArchive(t *testing.T) []byte {
 	copy(a.Trailer[6:], "P93ZPD90C2AA")
 	cp := a.Codeplug[:]
 	cp[0x0a], cp[0x0b], cp[0x0c] = 0x0d, 0x0c, '2'
+	cp[0x12] = 0
+	for _, b := range cp[:0x12] {
+		cp[0x12] -= b
+	}
 	// The layout fields Add needs, as in TestUIModeOps.
 	const base = 0x2d80
 	modes, aliases, end := 0x6c, 0x6c+3+15, 0x6c+3+15+3+8

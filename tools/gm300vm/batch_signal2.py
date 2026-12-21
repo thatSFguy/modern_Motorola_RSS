@@ -1,5 +1,7 @@
 """More signalling saves: what batch_signal.py's rows do not reach.
 Folders rss/E/760 on."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from batch_signal import *
 
 B2 = {

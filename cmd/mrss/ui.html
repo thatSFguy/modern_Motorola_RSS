@@ -917,6 +917,7 @@ function fillSig() {
   st.signalling.forEach((d, i) => {
     const used = st.modes.filter(m => m.phoneSys === i + 1).map(m => m.n);
     const fs = document.createElement("fieldset"); fs.dataset.i = i;
+    if (d.other) { fs.textContent = `System ${i + 1}: ${d.other}, which mrss does not decode. It is kept as it is.`; box.appendChild(fs); return; }
     fs.innerHTML = `<legend>System ${i + 1}: DTMF/PHONE <span class="note">(Phone Sys of modes: ${used.join(", ") || "none"})</span></legend>` +
       `<div class="row"><label class="k rwk">Access</label><input class="access" maxlength="8" pattern="[0-9*#]{0,8}" style="width:8em">` +
       ` <label class="k rwk">Deaccess</label><input class="deaccess" maxlength="8" pattern="[0-9*#]{0,8}" style="width:8em"></div>` +
@@ -937,6 +938,7 @@ $("sgReset").onclick = fillSig;
 $("sgForm").onsubmit = async e => {
   e.preventDefault();
   const list = [...$("sgSystems").querySelectorAll("fieldset")].map(fs => {
+    if (st.signalling[fs.dataset.i].other) return st.signalling[fs.dataset.i];
     const q = c => fs.querySelector("." + c), d = { access: q("access").value.trim(), deaccess: q("deaccess").value.trim() };
     for (const [k] of SG_FLAGS) d[k] = q(k).checked;
     for (const [k, , u] of SG_TIMES) d[k] = Number(q(k).value) / (u === "ms" ? 1000 : 1);

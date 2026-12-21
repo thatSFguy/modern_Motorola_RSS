@@ -12,7 +12,9 @@ import (
 // the bench radio has none, MM-RADIO one DTMF/PHONE system. Byte map,
 // from RSS saves SG2–SG4, SG7, SGC–SGI (one field changed in each):
 //
-//	0, 1    0x29 0x00 in MM-RADIO: not changed by any field (kept)
+//	0       the type: 0x29 DTMF/PHONE, 0x2B QCII, 0x2D Generic (from RSS's
+//	        DLL, which reads the rest by it; only 0x29 was ever seen)
+//	1       0 in MM-RADIO: not changed by any field (kept)
 //	2       pause duration, 16.5 ms units
 //	3       pretime, 16.5 ms units
 //	4       0
@@ -37,6 +39,9 @@ const (
 // DTMF is a DTMF/PHONE signalling system. Times are in seconds;
 // Duration 0 means continuous tones.
 type DTMF struct {
+	// Other is empty for a DTMF/PHONE system. For another type it is its
+	// name; mrss does not know those, and the other fields are zero.
+	Other         string  `json:"other,omitempty"`
 	Access        string  `json:"access"`
 	Deaccess      string  `json:"deaccess"`
 	Sidetone      bool    `json:"sidetone"`
@@ -105,7 +110,20 @@ func units(s float64, what string, zeroOK bool) (byte, error) {
 
 func round4(x float64) float64 { return math.Round(x*1e4) / 1e4 }
 
-// Signalling returns the codeplug's DTMF/PHONE systems.
+// otherType names a system that is not DTMF/PHONE.
+func otherType(b byte) string {
+	switch b {
+	case 0x29:
+		return ""
+	case 0x2b:
+		return "QCII"
+	case 0x2d:
+		return "Generic"
+	}
+	return fmt.Sprintf("type 0x%02x", b)
+}
+
+// Signalling returns the codeplug's signalling systems.
 func (c *Codeplug) Signalling() []DTMF {
 	b := c.block(TypeSignalling)
 	if b == nil {
@@ -115,6 +133,10 @@ func (c *Codeplug) Signalling() []DTMF {
 	out := make([]DTMF, b.Count)
 	for i := range out {
 		r := c.img[start+sigLen*i : start+sigLen*(i+1)]
+		if o := otherType(r[0]); o != "" {
+			out[i] = DTMF{Other: o}
+			continue
+		}
 		out[i] = DTMF{
 			Access: digitsOf(r[8:12]), Deaccess: digitsOf(r[12:16]),
 			Sidetone: r[5]&0x40 != 0, ShortSidetone: r[5]&0x20 != 0,
@@ -139,6 +161,9 @@ func (c *Codeplug) SetSignalling(i int, d DTMF) error {
 	start, _ := b.data()
 	r := make([]byte, sigLen)
 	copy(r, c.img[start+sigLen*i:])
+	if o := otherType(r[0]); o != "" || d.Other != "" {
+		return fmt.Errorf("signalling system %d is not a DTMF/PHONE one: mrss does not know how it is stored", i+1)
+	}
 	if err := putDigits(r[8:12], d.Access); err != nil {
 		return fmt.Errorf("access code: %w", err)
 	}

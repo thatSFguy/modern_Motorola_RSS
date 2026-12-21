@@ -12,6 +12,7 @@ func portable(t *testing.T) ([]byte, *Codeplug) {
 	t.Helper()
 	img := benchImage(t)
 	img[0x0a], img[0x0b], img[0x0c] = 0x0d, 0x0d, '2'
+	img[0x12] -= sum(img[:0x13])
 	c, err := Parse(img)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +93,7 @@ func TestScanChannel(t *testing.T) {
 	}
 	img := benchImage(t)
 	img[0x0a], img[0x0b], img[0x0c] = 0x0e, 0x10, '2' // P93ZRC90A2AA: 2 channels
+	img[0x12] -= sum(img[:0x13])
 	a, err := Parse(img)
 	if err != nil {
 		t.Fatal(err)

@@ -53,6 +53,9 @@ func uhfImage() []byte {
 	img := bytes.Repeat([]byte{0xff}, 0x280)
 	clear(img[:0x6c])
 	img[0x0a], img[0x0b], img[0x0c] = 0x0c, 0x03, '1'
+	for _, b := range img[:0x12] {
+		img[0x12] -= b
+	}
 	img[0x5f], img[0x60] = 0x2d, 0xec // modes block address
 	rec := []byte{0x2f, 1, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0}
 	copy(img[0x6c:], rec)

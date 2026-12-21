@@ -22,6 +22,9 @@ func repeaterArchive(t *testing.T) []byte {
 	cp := a.Codeplug[:]
 	copy(cp, "TESTSERIAL")
 	cp[0x0a], cp[0x0b], cp[0x0c] = 0x0f, 0x02, '3'
+	for _, b := range cp[:0x12] {
+		cp[0x12] -= b
+	}
 	const base = 0x2d80
 	end := 0x6c + 3 + 16
 	cp[0x5c], cp[0x5d] = byte(end>>8), byte(end)

@@ -290,8 +290,7 @@ func TestSetTOT(t *testing.T) {
 	img := benchImage(t)
 	img[totByte] = 60
 	img[headerCheck] = 0x2b
-	img[0x20] = 0x11 // make 0x13–0x6B sum to zero
-	img[0x20] -= sum(img[headerStart:firstBlock])
+	img[0x60] -= sum(img[0x3a:firstBlock]) // make 0x3A–0x6B sum to zero
 	c, err := Parse(img)
 	if err != nil {
 		t.Fatal(err)
@@ -310,6 +309,24 @@ func TestSetTOT(t *testing.T) {
 	}
 	if c.SetTOT(256) == nil {
 		t.Error("256 s accepted")
+	}
+}
+
+// RSS checks the serial number and the two radio-wide areas one by one, so
+// two wrong areas that cancel out must be refused too.
+func TestFixedAreaChecks(t *testing.T) {
+	for _, a := range fixedAreas {
+		img := benchImage(t)
+		img[a.start+1]++
+		if _, err := Parse(img); err == nil || !strings.Contains(err.Error(), a.name) {
+			t.Errorf("%s area with a wrong sum: %v", a.name, err)
+		}
+	}
+	img := benchImage(t)
+	img[0x20]++
+	img[0x50]--
+	if _, err := Parse(img); err == nil {
+		t.Error("errors in the two radio-wide areas that cancel out were accepted")
 	}
 }
 

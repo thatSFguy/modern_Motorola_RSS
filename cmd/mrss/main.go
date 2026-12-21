@@ -1124,6 +1124,10 @@ func sigText(c *codeplug.Codeplug) []string {
 	}
 	var out []string
 	for i, d := range l {
+		if d.Other != "" {
+			out = append(out, fmt.Sprintf("%d  %s  (not decoded)", i+1, d.Other))
+			continue
+		}
 		dur := fmt.Sprintf("%.1f ms", d.Duration*1000)
 		if d.Duration == 0 {
 			dur = "continuous"

@@ -44,9 +44,23 @@ The radio-wide area points at them with big-endian radio addresses
 | 0x5F–0x60 | Modes block (always 0x2DEC, i.e. 0x6C) |
 | 0x61–0x62 | Signalling systems block (0x5A), 0 when there is none |
 | 0x63–0x64 | Phone list block (0x40), 0 when there is none |
-| 0x65–0x66 | 0 in every archive so far |
+| 0x65–0x66 | 0 in every archive so far. RSS's table of blocks (below) gives it to a block of 21 bytes with no header: the size of the copyright text at 0x26B, which stays put and needs no address |
 | 0x67–0x68 | Alias block |
 | 0x69–0x6A | Talkaround table, 0 when Talkaround is off |
+
+RSS's own table (1225RSS.DLL, 3:2748) has ten kinds of block, each with a
+slot, a header size and an item size: the serial (0x00, 0x13 bytes), the
+radio-wide area (0x13, 0x27), the part from 0x3A (0x32), modes (slot 0x5F,
+15 an item, 16 on the R1225), signalling (0x61; 22 on the R1225), phones
+(0x63, 10), aliases (0x67), one of 15 bytes also on slot 0x67, the 21-byte
+one on 0x65, and talkaround (0x69, 3 an item).
+
+**CHECKCHECKSUMS** (the DLL export, 3:39DE) is what RSS checks before it
+trusts a codeplug: it adds up the used bytes from the start, block by block
+in the order above, and each block must sum to zero where the table says it
+ends. Nothing else: no check over the whole, none of the free space or the
+copyright text. mrss checks the same sums. It is RSS's check, not the
+radio's: what the radio itself checks at power-up can only be learnt from one.
 
 Unused space up to the copyright text at 0x26B is 0xFF. Every change of
 size moves what follows, updates these addresses and the used end, and
@@ -101,7 +115,8 @@ Block type 0x5A, slot 0x61, 22 bytes a system:
 
 | Byte | What |
 |---|---|
-| 0–1 | 0x29 0x00 in MM-RADIO; no field changed them |
+| 0 | The type. RSS's DLL makes 0x29 for DTMF/PHONE, 0x2B for QCII and 0x2D for Generic, and reads the rest of the record by it |
+| 1 | 0 in MM-RADIO; no field changed it. The GM300's MDC-1200 system, whose bytes 2–5 have the same kind of settings, keeps its ACK pretime here |
 | 2 | Pause duration, 16.5 ms units (MM-RADIO 0x79 = 1.9965 s) |
 | 3 | Pretime, 16.5 ms units (0x1E = 0.495 s) |
 | 5 | 0x40 sidetone, 0x20 short sidetone |
@@ -205,8 +220,11 @@ frequency and alias matches `mrss show`.
 
 ## Radio-wide area (0x13–0x6B)
 
-Bytes 0x13–0x6B sum to zero mod 256 in all 16 archives on hand; 0x6B is
-the check byte. Edits here must fix it, as RSS does.
+Two areas, each summing to zero mod 256: 0x13–0x39 with its check byte at
+0x39, and 0x3A–0x6B with its check byte at 0x6B. The serial number area
+0x00–0x12 is a third, checked at 0x12. All three hold in all 429 archives on
+hand (2026-12-21), and mrss refuses a codeplug where one does not. Every
+setting mrss edits is in 0x3A–0x6B, so edits fix 0x6B only, as RSS does.
 
 | Byte | Contents | How sure |
 |---|---|---|

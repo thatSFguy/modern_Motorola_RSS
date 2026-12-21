@@ -48,6 +48,17 @@ type Codeplug struct {
 	Model *Model
 }
 
+// fixedAreas are the parts before the blocks. Each ends in its own check
+// byte (0x12, 0x39, 0x6B) and sums to zero, as RSS checks them.
+var fixedAreas = []struct {
+	name       string
+	start, end int
+}{
+	{"serial number", 0x00, 0x13},
+	{"first radio-wide", 0x13, 0x3a},
+	{"second radio-wide", 0x3a, firstBlock},
+}
+
 // Parse finds the blocks in img (the 640-byte image from an archive).
 // It stops at the first block of unknown type, and fails if a known
 // block does not sum to zero, so a misread layout is never edited.
@@ -64,8 +75,10 @@ func Parse(img []byte) (*Codeplug, error) {
 		m = ModelByNumber("M43DGC90J2AA") // a synthetic image with no model bytes (tests)
 	}
 	c.Model = m
-	if s := sum(img[headerStart:firstBlock]); s != 0 {
-		return nil, fmt.Errorf("radio-wide area 0x13–0x6b does not sum to zero (%#02x)", s)
+	for _, a := range fixedAreas {
+		if s := sum(img[a.start:a.end]); s != 0 {
+			return nil, fmt.Errorf("%s area %#02x–%#02x does not sum to zero (%#02x)", a.name, a.start, a.end-1, s)
+		}
 	}
 	for o := firstBlock; o+3 <= len(img); {
 		t := img[o]

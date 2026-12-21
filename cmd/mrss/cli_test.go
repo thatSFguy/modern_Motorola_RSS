@@ -349,3 +349,33 @@ func TestUIFiles(t *testing.T) {
 		t.Errorf("bad download name: %d", w.Code)
 	}
 }
+
+// TestOtherSignallingTypes: a system that is not DTMF/PHONE is named, not
+// read as one, and neither the command nor the page changes it.
+func TestOtherSignallingTypes(t *testing.T) {
+	dir := cliDir(t)
+	b, err := os.ReadFile(filepath.Join(dir, "MSIG"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := archive.Decode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const at = 0x6c + 3 + 15 // the signalling block
+	a.Codeplug[at+3] = 0x2b
+	a.Codeplug[at+2] -= 2
+	in := filepath.Join(dir, "MQCII")
+	os.WriteFile(in, a.Encode(0x5a), 0o644)
+	c := plug(t, in)
+	l := c.Signalling()
+	if len(l) != 1 || l[0] != (codeplug.DTMF{Other: "QCII"}) {
+		t.Fatalf("read as %+v", l)
+	}
+	if out, _, _ := cli(t, "show", in); !strings.Contains(out, "QCII  (not decoded)") {
+		t.Errorf("show does not name it:\n%s", out)
+	}
+	if err := c.SetSignalling(0, codeplug.DTMF{Interval: .1, Pretime: .1, Pause: .1}); err == nil {
+		t.Error("a QCII system was changed as if DTMF/PHONE")
+	}
+}

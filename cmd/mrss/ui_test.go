@@ -26,6 +26,9 @@ func testArchive(t *testing.T) []byte {
 	cp := a.Codeplug[:]
 	copy(cp, "TESTSERIAL")
 	cp[0x0a], cp[0x0b], cp[0x0c] = 0x0c, 0x02, '1'
+	for _, b := range cp[:0x12] {
+		cp[0x12] -= b
+	}
 	rx, err := codeplug.EncodeSynth(151_940_000 + codeplug.IF)
 	if err != nil {
 		t.Fatal(err)
