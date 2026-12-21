@@ -38,8 +38,10 @@ then F3, F2 (READ Radio) from the main menu. Findings: docs/gm300/PROTOCOL.md.
   `exp()` to save one change and log it to archives/gm300-oracle/log.jsonl.
 - `batch_*.py`: one change per save, per screen.
 - `batch_modes.py`: many modes in one save, scan lists, and copying, moving
-  and deleting modes; logs every mode's screen. `batch_signal.py`: the
-  signalling screens. `batch_models.py`: other models and bands, opened from
+  and deleting modes; logs every mode's screen. `batch_signal.py`,
+  `batch_signal2.py`: the signalling screens. `batch_refs.py`: what those
+  operations and Priority 2 do to the settings that name a mode.
+  `probe_wide.py`: the limits of the signalling timers (saves nothing). `batch_models.py`: other models and bands, opened from
   altered copies of the sample.
 - `variants.py`, `probe_mode.py`, `probe_report.py`: reverse mapping (step
   4.2): change one byte of the mode record in a copy, fix its checksum,

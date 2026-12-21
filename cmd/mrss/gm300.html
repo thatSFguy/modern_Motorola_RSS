@@ -96,7 +96,23 @@
       <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
     </form>
   </section>
-  <section data-tab="Signalling"><div id="systems"></div></section>
+  <section data-tab="Signalling"><div id="systems"></div>
+    <div class="panel"><button type="button" id="addSystem">Add a signalling system</button></div>
+    <form class="panel" id="sigWideForm" autocomplete="off">
+      <h2>Signalling for the whole radio</h2>
+      <div class="row"><label><input type="checkbox" id="swVoice"> Voice selcall encode</label>
+        <label><input type="checkbox" id="swAlert"> Call alert encode</label>
+        <label><input type="checkbox" id="swCheck"> Radio check encode</label></div>
+      <div class="row"><label><input type="checkbox" id="swBattery"> Low battery</label>
+        <label><input type="checkbox" id="swSelectV"> Select V sidetones</label></div>
+      <div class="row"><label class="k" for="swEmergency">Emergency alarm</label><select id="swEmergency"></select></div>
+      <div class="row"><label class="k" for="swRevert">Emergency revert mode</label><select id="swRevert"></select></div>
+      <div class="row"><label class="k" for="swReset">Auto reset timer (s)</label><input id="swReset" class="s" inputmode="numeric"><span class="note">0–60, 0 for off</span></div>
+      <div class="row"><label class="k" for="swRepeat">PTT repeat timer (s)</label><input id="swRepeat" class="s" inputmode="numeric"><span class="note">0–60, 0 for off</span></div>
+      <div class="row"><label class="k" for="swHold">Tx hold time (s)</label><input id="swHold" class="s" inputmode="decimal"><span class="note">0–1.071 in steps of about 0.013, 0 for off</span></div>
+      <div class="row"><label class="k" for="swList">Call list time out (s)</label><input id="swList" class="s" inputmode="numeric"><span class="note">0–255, 0 for off</span></div>
+      <div class="actions"><button type="reset">Reset form</button><button class="primary">Apply</button></div>
+    </form></section>
   <section data-tab="Radio wide">
     <form class="panel" id="wideForm" autocomplete="off">
       <h2>Radio wide</h2>
@@ -178,7 +194,7 @@ function render() {
   $("addMode").disabled = st.Modes.length >= st.Model.Modes;
   $("moveUp").disabled = sel === 0; $("moveDown").disabled = sel === st.Modes.length - 1; $("deleteMode").disabled = st.Modes.length === 1;
   fill($("copyTo"), st.Modes.map((m, i) => [i + 1, `${i + 1} (${m.Name})`]).filter(x => x[0] !== sel + 1)); $("copyMode").disabled = st.Modes.length === 1;
-  fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls(); fillSystems();
+  fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls(); fillSystems(); fillSigWide(); $("addSystem").disabled = !st.Systems.length;
   $("changes").hidden = !st.Changed;
   $("changes").replaceChildren(el("strong", { textContent: "Changes since opened" }), el("ul", {}, ...(st.Changes || []).map(c => el("li", { textContent: c }))));
 }
@@ -198,6 +214,17 @@ function fillScan() {
   $("sample").value = s.SampleRate; $("hang").value = s.HangTime;
   $("oneShot").checked = s.OneShotPL; $("chTone").checked = s.ChannelTone; $("userPri2").checked = s.UserPri2; $("talkBack").checked = s.TalkBack;
 }
+const SW = { VoiceEncode: "swVoice", AlertEncode: "swAlert", CheckEncode: "swCheck", LowBattery: "swBattery", SelectV: "swSelectV" };
+function fillSigWide() {
+  const w = st.SigWide; $("sigWideForm").hidden = !w;
+  if (!w) return;
+  for (const k in SW) $(SW[k]).checked = w[k];
+  fill($("swEmergency"), st.Choices.emergency, w.Emergency);
+  fill($("swRevert"), [[0, "None"], ...st.Modes.map((m, i) => [i + 1, `${i + 1} (${m.Name})`])], w.Revert);
+  $("swReset").value = w.AutoReset; $("swRepeat").value = w.PTTRepeat; $("swHold").value = w.TxHold; $("swList").value = w.ListTimeout;
+  noAlarm();
+}
+function noAlarm() { const n = $("swEmergency").value === "None"; $("swRevert").disabled = n; if (n) $("swRevert").value = 0; }
 function fillWide() { $("rekey").checked = st.Wide.TOTRekey; $("monitor").checked = st.Wide.ForcedMonitor; $("handset").checked = st.Wide.Handset; }
 function fillAcc() {
   const a = st.Acc;
@@ -214,6 +241,8 @@ function fillAcc() {
 }
 function fillCalls() {
   $("calls").replaceChildren(...st.Calls.map((c, i) => {
+    if (c.Other) return el("tr", {}, el("td", { textContent: i + 1 }), el("td", { textContent: c.Name }), el("td", { colSpan: 7, textContent: `${c.Other}, for system ${c.System}: not decoded, kept as it is` }),
+      el("td", {}, el("button", { type: "button", textContent: "Delete", onclick: () => change({ Op: "deleteCall", I: i }, "Deleted.") })));
     const t = (v, w) => el("input", { value: v, size: w }), box = v => el("input", { type: "checkbox", checked: v });
     const name = t(c.Name, 3), type = el("select"), id = t(c.ID, 5), fleet = t(c.Fleet, 2), sys = t(c.System, 2), rev = el("select"), ack = box(c.Acknowledge), pl = box(c.StripPL);
     fill(type, st.Choices.callTypes, c.Type);
@@ -238,10 +267,11 @@ function fillCalls() {
 // Each signalling system is a form of its own, made from this list.
 const SYS = [["ID", "Unit ID", 5, "four digits, 0–9 and A–F"], ["Group", "Group ID", 4, "a fleet digit, then two for the group"], ["PTTID", "PTT ID", "ptt"], ["Sidetone", "PTT sidetone"], ["ShortTone", "PTT short sidetone"],
   ["Pretime", "Pretime (s)", 0, "0.1–4.2"], ["Squelch", "Signalling squelch"], ["PLRequired", "PL/DPL required"], ["CallType", "Call type", "sysCalls"], ["ManualReset", "Alert tone resets by hand"],
-  ["Horn", "Horn/lights", "horn"], ["Display", "Decode display"], ["Console", "Console"], ["DOSHoldoff", "DOS holdoff (s)", 0, "0–4.2"],
+  ["Horn", "Horn/lights", "horn"], ["HornDelay", "Horn/lights delay (s)", 0, "0, 5, 10 or 15"], ["Display", "Decode display"], ["Console", "Console"], ["DOSHoldoff", "DOS holdoff (s)", 0, "0–4.2"],
   ["RetryWait", "Fixed retry wait (s)", 0, "0–16.9 in steps of 0.4 (0.4, 0.8, 1.2…)"], ["ACKPretime", "ACK pretime (s)", 0, "0.1–4.2"]];
 function fillSystems() {
   $("systems").replaceChildren(...st.Systems.map((y, i) => {
+    if (y.Other) return el("p", { className: "panel", textContent: `System ${i + 1}: ${y.Other}, which mrss does not decode. It is kept as it is.` });
     const get = {}, f = el("form", { className: "panel", autocomplete: "off" }, el("h2", { textContent: `System ${i + 1}: MDC-1200` }));
     for (const [k, label, kind, note] of SYS) {
       const id = `sys${i}${k}`, v = y[k];
@@ -273,6 +303,10 @@ form("modeForm", fillMode, () => ({ Op: "mode", I: sel, Mode: { Name: int($("nam
 form("scanForm", fillScan, () => ({ Op: "scan", Scan: { Priority2: Number($("pri2").value), SampleRate: num($("sample")), HangTime: num($("hang")), Speed: $("speed").value,
   OneShotPL: $("oneShot").checked, ChannelTone: $("chTone").checked, UserPri2: $("userPri2").checked, TalkBack: $("talkBack").checked } }));
 form("wideForm", fillWide, () => ({ Op: "wide", Wide: { TOTRekey: $("rekey").checked, ForcedMonitor: $("monitor").checked, Handset: $("handset").checked } }));
+form("sigWideForm", fillSigWide, () => ({ Op: "sigWide", SigWide: { ...Object.fromEntries(Object.entries(SW).map(([k, id]) => [k, $(id).checked])), Emergency: $("swEmergency").value,
+  Revert: Number($("swRevert").value), AutoReset: int($("swReset")), PTTRepeat: int($("swRepeat")), TxHold: num($("swHold")), ListTimeout: int($("swList")) } }));
+$("swEmergency").onchange = noAlarm;
+$("addSystem").onclick = () => change({ Op: "addSystem" }, "Added.");
 form("accForm", fillAcc, () => ({ Op: "acc", Acc: { External: st.Acc.External, Delay: num($("delay")), Pins: [...$("pins").children].map((tr, i) => {
   const [f, l] = tr.querySelectorAll("select"); return { Pin: st.Acc.Pins[i].Pin, Function: f.value, Debounce: tr.querySelector("input").checked, High: l.value === "true" }; }) } }));
 $("ext").onchange = async () => { if (!await change({ Op: "external", Acc: { External: $("ext").value } })) fillAcc(); };

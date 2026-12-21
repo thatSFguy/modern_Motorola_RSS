@@ -24,6 +24,11 @@ const (
 	slotAcc   = 0x74
 	lastSlot  = 0x74
 
+	// Two lists that other signalling than MDC-1200 uses. Their addresses
+	// are in the block of timers (sigwide.go).
+	slotList1 = timersAt + 5
+	slotList2 = timersAt + 7
+
 	radioBase = 0x7800
 	imageBase = 0x200
 
@@ -165,7 +170,8 @@ func (a *Archive) Scan() (Scan, error) {
 
 func tenth(f float64) float64 { return math.Round(f*10) / 10 }
 
-// SetScan writes the scan options.
+// SetScan writes the scan options. As in RSS, the Priority 2 mode is on
+// every mode's scan list that is not empty.
 func (a *Archive) SetScan(n Scan) error {
 	_, b, err := a.block(slotScan, typeScan, scanLen)
 	if err != nil {
@@ -181,6 +187,22 @@ func (a *Archive) SetScan(n Scan) error {
 		return fmt.Errorf("scan hang time %v s: want 0.0-4.1 in tenths", n.HangTime)
 	case n.Priority2 < 0 || n.Priority2 > a.modes():
 		return fmt.Errorf("priority 2 mode %d: the codeplug has %d (0 is Off)", n.Priority2, a.modes())
+	}
+	if was := int(b[4]+1) & 0xff; was != n.Priority2 {
+		_, ms, err := a.modeBlock()
+		if err != nil {
+			return err
+		}
+		for i := 1; i <= int(ms[1]); i++ {
+			l := ms[3+modeLen*(i-1)+mScan:]
+			if v := word(l); v != 0 {
+				if was != i { // a mode stays on its own list
+					v &^= scanBit(was)
+				}
+				setWord(l, v|scanBit(n.Priority2))
+			}
+		}
+		setSum(ms, 2)
 	}
 	b[1] = speed
 	b[2] = byte(math.Round(n.SampleRate * 60))
@@ -209,6 +231,9 @@ type Call struct {
 	Type        string // one of CallTypes
 	ID          string // Individual: four digits; Fleet: one; Group: the group's two
 	Fleet       string // Group: the fleet's digit
+	// Other names the signalling of an entry that is not MDC-1200, whose ID
+	// and type of call mrss does not know. Such an entry is kept as it is.
+	Other string
 }
 
 const (
@@ -232,7 +257,8 @@ func (a *Archive) Calls() ([]Call, error) {
 	var out []Call
 	for e := b[3:]; len(e) > 0; e = e[callLen:] {
 		if e[0] != callType {
-			return nil, fmt.Errorf("call list entry %d: type %#02x is not known", len(out)+1, e[0])
+			out = append(out, Call{Name: int(e[cName]), System: int(e[cSys]), Revert: int(e[cRev]), Other: sigTypeName(e[0])})
+			continue
 		}
 		c := Call{Name: int(e[cName]), System: int(e[cSys]), Revert: int(e[cRev]),
 			Acknowledge: e[cOpts]&0x80 != 0, StripPL: e[cOpts]&0x40 != 0}
@@ -302,6 +328,9 @@ func (a *Archive) SetCall(i int, n Call) error {
 	if i < 0 || i >= len(calls) {
 		return fmt.Errorf("call list entry %d: the codeplug has %d", i+1, len(calls))
 	}
+	if calls[i].Other != "" || n.Other != "" {
+		return fmt.Errorf("call list entry %d is for %s signalling, which mrss does not know how to change", i+1, calls[i].Other)
+	}
 	w, err := n.word()
 	switch {
 	case err != nil:
@@ -334,6 +363,9 @@ const maxCalls = 100
 // block addresses with it. Moving down drops the bytes before at.
 func (a *Archive) shift(at, delta int) error {
 	if delta > 0 {
+		if _, err := a.timers(); err != nil && !errors.Is(err, ErrNoSigWide) {
+			return err // its check is made anew below
+		}
 		for _, c := range a.Image[Size-delta:] {
 			if c != 0xff && c != 0 {
 				return errors.New("no room left in the archive")
@@ -350,6 +382,14 @@ func (a *Archive) shift(at, delta int) error {
 			a.setSlot(s, v+delta)
 		}
 	}
+	if t := a.Image[timersAt : timersAt+timersLen]; t[0] == typeTimer && t[1] == timersLen {
+		for _, s := range []int{slotList1, slotList2} {
+			if v := a.slot(s); v != 0 && v-radioBase+imageBase >= at {
+				a.setSlot(s, v+delta)
+			}
+		}
+		setSum(t, 2)
+	}
 	return nil
 }
 
@@ -363,8 +403,12 @@ func (a *Archive) AddCall() error {
 	if len(calls) >= maxCalls {
 		return fmt.Errorf("the call list has %d entries, the most mrss makes", len(calls))
 	}
-	if a.slot(slotSig) == 0 {
+	if ss, err := a.Systems(); err != nil {
+		return err
+	} else if len(ss) == 0 {
 		return errors.New("a call list needs a signalling system")
+	} else if ss[0].Other != "" {
+		return fmt.Errorf("a new entry is for signalling system 1, and that is %s, not MDC-1200", ss[0].Other)
 	}
 	if sum(a.Image[rwAt:rwSum+1]) != 0 {
 		return errors.New("radio-wide block: wrong checksum")

@@ -13,6 +13,7 @@ check-saves:
 	MRSS_RSS_MODELS=archives/rss-oracle-models \
 	MRSS_GM300_ARCHIVES=archives/gm300-oracle MRSS_GM300_ORACLE=archives/gm300-oracle \
 	go test -count=1 ./archive ./codeplug ./gm300
+	MRSS_GM300_ARCHIVES=archives/gm300-real go test -count=1 -run TestRSSArchives ./gm300
 
 # The VM scripts' own tests: python3 and 7z, no VM.
 check-tools:

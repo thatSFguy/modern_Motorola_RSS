@@ -31,6 +31,9 @@ has not been tried on a Mac.
 3. Other models and families: docs/MODELS.md (P1225, R1225, other M1225
    bands), docs/gm300/ (GM300 family) and the CDM750/1250 (not started).
 
+The GM300's other signalling types (Select V, DTMF-Phone, QCII, DTMF, STAR)
+can be decoded without a radio, from a codeplug that uses them opened in RSS.
+
 ## Other people's programmers for nearby Motorola radios
 
 Read on 2026-12-21. Neither covers a radio mrss does.

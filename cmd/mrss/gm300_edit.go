@@ -14,8 +14,8 @@ import (
 const gm300Usage = `  GM300-family archives (GM300, M10, M120, M130, GR300; files only, no radio) take:
   mrss show ARCHIVE                  everything mrss reads
   mrss set|squelch|delete            as above
-  mrss copy ARCHIVE OUT FROM TO [scanlist]   give mode TO all of FROM but its name
-                                     (and the scan list, unless you ask for it)
+  mrss copy ARCHIVE OUT FROM TO [scanlist]   give mode TO all of FROM but its name; its scan
+                                     list is emptied unless you ask for FROM's
   mrss move ARCHIVE OUT FROM TO      move mode FROM to place TO; scan lists follow
   mrss alias ARCHIVE OUT MODE N      a mode's name, a number 1-99
   mrss add ARCHIVE OUT [FROM [AFTER [N]]]   a new mode: a copy of mode FROM (1), after
@@ -30,12 +30,17 @@ const gm300Usage = `  GM300-family archives (GM300, M10, M120, M130, GR300; file
   mrss calls ARCHIVE OUT add|delete=N|N KEY=VALUE...   the Call List: name=1-100 system=N
                                      revert=MODE ack=on strippl=on
                                      type=individual|all|fleet|group id=1234 fleet=1
+  mrss signalling ARCHIVE OUT add    a new signalling system, as RSS makes it
   mrss signalling ARCHIVE OUT KEY=VALUE...   the MDC-1200 system (system=N for another):
                                      id=1111 group=FGG ptt=no|pre|post|both sidetone=on
                                      shortsidetone=on squelch=on pl=on call=alert|voice
                                      reset=manual|automatic display=on console=on
-                                     horn=no|permanent|selectable
+                                     horn=no|permanent|selectable horndelay=0|5|10|15
                                      dos=SECONDS pretime=SECONDS retry=SECONDS ack=SECONDS
+  mrss sigwide ARCHIVE OUT KEY=VALUE...   signalling for the whole radio: voice=on alert=on
+                                     check=on lowbattery=on emergency=no|standard|silent
+                                     revert=MODE|0 reset=SECONDS repeat=SECONDS
+                                     hold=SECONDS list=SECONDS selectv=on
 `
 
 // gm300Edits are the commands that change a GM300-family archive.
@@ -43,7 +48,7 @@ var gm300Edits = map[string]func(*gm300.Archive, []string) error{
 	"set": gmSet, "squelch": gmSquelch, "alias": gmName, "add": gmAdd,
 	"copy": gmCopy, "move": gmMove, "delete": gmDelete,
 	"options": gmOptions, "scan": gmScan, "radiowide": gmWide,
-	"accessories": gmAcc, "calls": gmCalls, "signalling": gmSig,
+	"accessories": gmAcc, "calls": gmCalls, "signalling": gmSig, "sigwide": gmSigWide,
 }
 
 // gmEdit reads in, changes it and writes out, a new file.
@@ -357,6 +362,52 @@ func gmWide(a *gm300.Archive, args []string) error {
 	return nil
 }
 
+func gmSigWide(a *gm300.Archive, args []string) error {
+	w, err := a.SigWide()
+	if err != nil {
+		return err
+	}
+	err = keyValues(args, func(k, v string) (err error) {
+		switch k {
+		case "voice":
+			w.VoiceEncode, err = onOff(v)
+		case "alert":
+			w.AlertEncode, err = onOff(v)
+		case "check":
+			w.CheckEncode, err = onOff(v)
+		case "lowbattery":
+			w.LowBattery, err = onOff(v)
+		case "emergency":
+			w.Emergency, err = choose(v, gm300.Emergencies...)
+		case "revert":
+			w.Revert, err = strconv.Atoi(v)
+		case "reset":
+			w.AutoReset, err = strconv.Atoi(v)
+		case "repeat":
+			w.PTTRepeat, err = strconv.Atoi(v)
+		case "hold":
+			w.TxHold, err = seconds(v)
+		case "list":
+			w.ListTimeout, err = strconv.Atoi(v)
+		case "selectv":
+			w.SelectV, err = onOff(v)
+		default:
+			return errors.New("keys are voice alert check lowbattery emergency revert reset repeat hold list selectv")
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := a.SetSigWide(w); err != nil {
+		return err
+	}
+	if w, err = a.SigWide(); err == nil {
+		fmt.Println(gmSigWideText(w))
+	}
+	return err
+}
+
 func gmAcc(a *gm300.Archive, args []string) error {
 	// The type first: it sets every pin, which other keys then change.
 	slices.SortStableFunc(args, func(x, y string) int {
@@ -509,6 +560,15 @@ func gmSig(a *gm300.Archive, args []string) error {
 	if err != nil {
 		return err
 	}
+	if len(args) == 1 && args[0] == "add" {
+		if err := a.AddSystem(); err != nil {
+			return err
+		}
+		if ss, err = a.Systems(); err == nil {
+			fmt.Println(gmSigText(len(ss), ss[len(ss)-1]))
+		}
+		return err
+	}
 	i := 0
 	if len(args) > 0 {
 		if v, ok := strings.CutPrefix(strings.ToLower(args[0]), "system="); ok {
@@ -551,6 +611,8 @@ func gmSig(a *gm300.Archive, args []string) error {
 			n.Console, err = onOff(v)
 		case "horn":
 			n.Horn, err = choose(v, gm300.HornLights...)
+		case "horndelay":
+			n.HornDelay, err = strconv.Atoi(v)
 		case "dos":
 			n.DOSHoldoff, err = seconds(v)
 		case "pretime":
@@ -560,7 +622,7 @@ func gmSig(a *gm300.Archive, args []string) error {
 		case "ack":
 			n.ACKPretime, err = seconds(v)
 		default:
-			return errors.New("keys are id group ptt sidetone shortsidetone squelch pl call reset display console horn dos pretime retry ack")
+			return errors.New("keys are id group ptt sidetone shortsidetone squelch pl call reset display console horn horndelay dos pretime retry ack")
 		}
 		return err
 	})
@@ -575,13 +637,16 @@ func gmSig(a *gm300.Archive, args []string) error {
 }
 
 func gmSigText(n int, s gm300.System) string {
+	if s.Other != "" {
+		return fmt.Sprintf("signalling %d: %s (not decoded)", n, s.Other)
+	}
 	reset := "automatic"
 	if s.ManualReset {
 		reset = "manual"
 	}
-	return fmt.Sprintf("signalling %d: MDC-1200  id %s  group %s  ptt id %s  sidetone %s  short sidetone %s  squelch %s  pl required %s  %s  reset %s  display %s  console %s  horn/lights %s  dos %gs  pretime %gs  retry %gs  ack %gs",
+	return fmt.Sprintf("signalling %d: MDC-1200  id %s  group %s  ptt id %s  sidetone %s  short sidetone %s  squelch %s  pl required %s  %s  reset %s  display %s  console %s  horn/lights %s  horn delay %ds  dos %gs  pretime %gs  retry %gs  ack %gs",
 		n, s.ID, s.Group, s.PTTID, onOffText(s.Sidetone), onOffText(s.ShortTone), onOffText(s.Squelch), onOffText(s.PLRequired), s.CallType,
-		reset, onOffText(s.Display), onOffText(s.Console), s.Horn, s.DOSHoldoff, s.Pretime, s.RetryWait, s.ACKPretime)
+		reset, onOffText(s.Display), onOffText(s.Console), s.Horn, s.HornDelay, s.DOSHoldoff, s.Pretime, s.RetryWait, s.ACKPretime)
 }
 
 // keyValues calls set for each KEY=VALUE, the key in lower case.
@@ -673,6 +738,12 @@ func gmLines(a *gm300.Archive) ([]string, error) {
 		return nil, err
 	}
 	ls = append(ls, gmWideText(w), gmScanText(s))
+	switch sw, err := a.SigWide(); {
+	case err == nil:
+		ls = append(ls, gmSigWideText(sw))
+	case !errors.Is(err, gm300.ErrNoSigWide):
+		return nil, err
+	}
 	for i, y := range ss {
 		ls = append(ls, gmSigText(i+1, y))
 	}
@@ -711,6 +782,12 @@ func gmWideText(w gm300.RadioWide) string {
 	return fmt.Sprintf("radio wide: rekey %s  monitor %s  handset %s", onOffText(w.TOTRekey), onOffText(w.ForcedMonitor), onOffText(w.Handset))
 }
 
+func gmSigWideText(w gm300.SigWide) string {
+	return fmt.Sprintf("signalling: voice selcall encode %s  call alert encode %s  radio check encode %s  low battery %s  emergency %s  emergency revert %d  auto reset %ds  ptt repeat %ds  tx hold %gs  call list timeout %ds  select v sidetones %s",
+		onOffText(w.VoiceEncode), onOffText(w.AlertEncode), onOffText(w.CheckEncode), onOffText(w.LowBattery), w.Emergency, w.Revert,
+		w.AutoReset, w.PTTRepeat, w.TxHold, w.ListTimeout, onOffText(w.SelectV))
+}
+
 func gmScanText(s gm300.Scan) string {
 	return fmt.Sprintf("scan: pri2 %d  sample %gs  oneshot %s  channeltone %s  speed %s  hang %gs  userpri2 %s  talkback %s",
 		s.Priority2, s.SampleRate, onOffText(s.OneShotPL), onOffText(s.ChannelTone), s.Speed, s.HangTime, onOffText(s.UserPri2), onOffText(s.TalkBack))
@@ -737,6 +814,9 @@ func gmAccText(c gm300.Accessory) string {
 }
 
 func gmCallText(n int, c gm300.Call) string {
+	if c.Other != "" {
+		return fmt.Sprintf("call %d  name %d  %s (not decoded)  system %d  revert %d", n, c.Name, c.Other, c.System, c.Revert)
+	}
 	id := c.ID
 	if c.Type == "GROUP" {
 		id = "fleet " + c.Fleet + " group " + c.ID

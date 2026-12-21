@@ -1,6 +1,9 @@
 package gm300
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 // signalling is synthetic's archive with the system RSS ships: MDC-1200,
 // ID 1111.
@@ -13,7 +16,7 @@ func signalling(t *testing.T) *Archive {
 	return a
 }
 
-var shipped = System{ID: "1111", Group: "000", CallType: "Call Alert", ManualReset: true, Horn: "No", PTTID: "No", Sidetone: true,
+var shipped = System{ID: "1111", Group: "000", CallType: "Call Alert", ManualReset: true, Horn: "No", HornDelay: 10, PTTID: "No", Sidetone: true,
 	ShortTone: true, Pretime: 0.5, Display: true, Console: true, ACKPretime: 0.4}
 
 func TestSystem(t *testing.T) {
@@ -33,6 +36,7 @@ func TestSystem(t *testing.T) {
 		"call":      {func(s *System) { s.CallType, s.ManualReset = "Call Alert/Voice", false }, map[int]byte{6: 1}},
 		"display":   {func(s *System) { s.Display, s.Console = false, false }, map[int]byte{7: 0}},
 		"horn":      {func(s *System) { s.Horn = "Selectable" }, map[int]byte{8: 0x82}},
+		"delay":     {func(s *System) { s.Horn, s.HornDelay = "Permanent", 15 }, map[int]byte{8: 0x13}},
 	} {
 		a := signalling(t)
 		at, before := a.slot(slotSig)-radioBase+imageBase+3, a.Image
@@ -62,6 +66,7 @@ func TestSystem(t *testing.T) {
 		"id 0000": func(s *System) { s.ID = "0000" }, "id E001": func(s *System) { s.ID = "E001" }, "id 12": func(s *System) { s.ID = "12" },
 		"group 1FF": func(s *System) { s.Group = "1FF" }, "group 12": func(s *System) { s.Group = "12" }, "group xyz": func(s *System) { s.Group = "xyz" },
 		"ptt": func(s *System) { s.PTTID = "Maybe" }, "call": func(s *System) { s.CallType = "Shout" }, "horn": func(s *System) { s.Horn = "Loud" },
+		"delay 20": func(s *System) { s.HornDelay = 20 }, "delay 7": func(s *System) { s.HornDelay = 7 },
 		"dos 4.3": func(s *System) { s.DOSHoldoff = 4.3 }, "dos -1": func(s *System) { s.DOSHoldoff = -1 }, "pretime 0": func(s *System) { s.Pretime = 0 },
 		"pretime .55": func(s *System) { s.Pretime = 0.55 }, "retry 1": func(s *System) { s.RetryWait = 1 }, "ack 9": func(s *System) { s.ACKPretime = 9 },
 	} {
@@ -80,11 +85,50 @@ func TestSystem(t *testing.T) {
 	at := a.slot(slotSig) - radioBase + imageBase
 	a.Image[at+3]++
 	setSum(a.Image[at:at+3+sysLen], 2)
-	if _, err := a.Systems(); err == nil {
-		t.Error("an unknown type of system was read")
+	before := a.Image
+	if s, err := a.Systems(); err != nil || len(s) != 1 || s[0].Other == "" || (s[0] != System{Other: s[0].Other}) {
+		t.Errorf("a system of another type reads %+v %v", s, err)
+	}
+	if a.SetSystem(0, shipped) == nil || a.AddCall() == nil || a.Image != before {
+		t.Error("a system of another type was changed, or a call added for it")
 	}
 	a.setSlot(slotSig, 0)
 	if s, err := a.Systems(); s != nil || err != nil {
 		t.Errorf("no signalling block: %v %v", s, err)
+	}
+}
+
+func TestAddSystem(t *testing.T) {
+	a := signalling(t)
+	a.Image[modelAt], a.Image[familyAt], a.Image[bandAt] = 0x93, 0x1b, 0x49
+	setSum(a.Image[rwAt:rwSum+1], rwSum-rwAt)
+	was, _ := a.Modes()
+	copy(a.Image[:10], "123TSS4321")
+	for n := 2; n <= maxSystems; n++ {
+		if err := a.AddSystem(); err != nil {
+			t.Fatal(err)
+		}
+		s, err := a.Systems()
+		if err != nil || len(s) != n || s[0] != shipped || s[n-1].ID != "4321" || s[n-1].PTTID != "Pre" {
+			t.Fatalf("%d systems: %+v %v", n, s, err)
+		}
+	}
+	if a.AddSystem() == nil {
+		t.Error("a sixteenth system was added")
+	}
+	if ms, err := a.Modes(); err != nil || len(ms) != 1 || !reflect.DeepEqual(ms, was) {
+		t.Errorf("modes now %+v %v", ms, err)
+	}
+	a = signalling(t)
+	copy(a.Image[:10], "123TSS0000") // no usable ID
+	if err := a.AddSystem(); err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := a.Systems(); s[1].ID != "1111" {
+		t.Errorf("ID %s", s[1].ID)
+	}
+	a.setSlot(slotSig, 0)
+	if a.AddSystem() == nil {
+		t.Error("added to a codeplug without systems")
 	}
 }

@@ -37,6 +37,8 @@ func gmTestFile(t *testing.T) string {
 	put(0x6e, 12, 0x10, 0x43, 54, 156, 0xff, 0x10, 0, 0, 0, 0, 0xff, 0xff, 0)
 	put(0x74, 9, 0x50, 6, 0, 0, 0, 0, 1, 12, 0, 0, // Public Address
 		0x00, 0x00, 0x60, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x02, 0xc0, 0x01)
+	im[0x67], im[0x65] = 0xe0, 0x80
+	copy(im[0x77:], []byte{0x56, 17, 0x54, 7, 7, 0, 0, 0, 0, 0, 0, 0x24, 4, 0, 0, 15, 0}) // the signalling timers
 	var s byte
 	for _, c := range im[0x12:0x76] {
 		s += c
@@ -77,8 +79,11 @@ func TestGM300Edits(t *testing.T) {
 		{"radiowide rekey=on handset=on", "rekey on  monitor off  handset on"},
 		{"scan speed=fast hang=1.5 talkback=on", "speed Fast  hang 1.5s  userpri2 off  talkback on"},
 		{"accessories pin4.level=low type=public delay=0.17", "pin 4  out External Alarm  debounce off  level low"},
-		{"signalling id=2abc ptt=both call=voice reset=auto horn=perm dos=0.5 squelch=on", "id 2ABC  group 000  ptt id Both  sidetone on  short sidetone on  squelch on  pl required off  Call Alert/Voice  reset automatic  display on  console on  horn/lights Permanent  dos 0.5s"},
+		{"signalling id=2abc ptt=both call=voice reset=auto horn=perm dos=0.5 squelch=on", "id 2ABC  group 000  ptt id Both  sidetone on  short sidetone on  squelch on  pl required off  Call Alert/Voice  reset automatic  display on  console on  horn/lights Permanent  horn delay 10s  dos 0.5s"},
 		{"signalling system=1 group=123 pl=on sidetone=off shortsidetone=off display=off console=off pretime=1 retry=2.8 ack=0.3", "group 123  ptt id No  sidetone off  short sidetone off  squelch off  pl required on"},
+		{"signalling horn=perm horndelay=15", "horn/lights Permanent  horn delay 15s"},
+		{"signalling add", "signalling 2: MDC-1200  id 0001"},
+		{"sigwide voice=off lowbattery=on emergency=silent revert=1 hold=0.139 reset=12 selectv=on", "voice selcall encode off  call alert encode on  radio check encode on  low battery on  emergency Silent  emergency revert 1  auto reset 12s  ptt repeat 7s  tx hold 0.139s  call list timeout 15s  select v sidetones on"},
 		{"calls add name=7 type=group fleet=2 id=34", "call 1  name 7  GROUP fleet 2 group 34"},
 	} {
 		f := strings.Fields(c.line)
@@ -104,8 +109,8 @@ func TestGM300Edits(t *testing.T) {
 		line      string
 		want, not string
 	}{
-		{"copy 2 1", "mode  1  name 1 ", "scans 2\nmode  2"},
-		{"copy 2 1 scanlist", "scans 2\nmode  2", ""},
+		{"copy 2 1", "mode  1  name 1 ", "scans 1\nmode  2"},
+		{"copy 2 1 scanlist", "scans 1\nmode  2", ""},
 		{"move 2 1", "scans 1\nmode  2", ""},
 		{"delete 1", "scans 1\n", "mode  2"},
 	} {
@@ -130,7 +135,7 @@ func TestGM300EditRefuse(t *testing.T) {
 	in := gmTestFile(t)
 	for _, line := range []string{
 		"set 1", "set 1 x", "set 1 155", "set 2 460", "set 1 460 x", "squelch 1", "squelch 1 pl", "squelch 1 tpl:100.1",
-		"squelch 1 dpl:024", "copy 1", "copy 1 2", "copy 1 x", "move 1 2", "move 1", "delete", "delete 1", "delete 3", "delete 1 2", "alias 1", "alias 1 HELLO", "alias 1 100", "alias 0 1", "add 2", "add x", "add 1 1 2 3",
+		"squelch 1 dpl:024", "sigwide", "sigwide revert=2", "sigwide emergency=loud", "sigwide emergency=no revert=1", "sigwide hold=x", "signalling horndelay=6", "signalling add add", "copy 1", "copy 1 2", "copy 1 x", "move 1 2", "move 1", "delete", "delete 1", "delete 3", "delete 1 2", "alias 1", "alias 1 HELLO", "alias 1 100", "alias 0 1", "add 2", "add x", "add 1 1 2 3",
 		"options 1", "options 1 busy", "options 1 busy=maybe", "options 1 vox=on", "options 1 tot=300", "options 1 rxsys=4", "options 1 scanlist=2", "options 1 scanlist=x",
 		"scan", "scan speed=warp", "scan nothing=1", "scan hang=x", "radiowide", "radiowide a=1", "radiowide rekey=5",
 		"accessories", "accessories type=toaster", "accessories pin5=NULL", "accessories pin4.color=red", "accessories delay=x", "accessories pin4.level=5", "accessories x=1",

@@ -6,27 +6,35 @@ import (
 	"slices"
 )
 
-// The Mode Utility screen's COPY, MOVE and DELETE, as RSS's saves show them.
+// The Mode Utility screen's COPY, MOVE and DELETE, as RSS's saves show
+// them, but for one thing. After a move RSS renumbers the scan lists only, and
+// after a delete those and Priority 2. The rest (Priority 2, a call's revert
+// mode, the emergency revert mode) keep their number, which is then another
+// mode's. mrss makes them all follow their mode.
 
-// CopyMode gives mode to all settings of mode from but its name and, unless
-// scanList, its scan list.
+// CopyMode gives mode to all settings of mode from but its name. With
+// scanList the target takes the source's place in the copied list; without,
+// the target's own list is emptied.
 func (a *Archive) CopyMode(from, to int, scanList bool) error {
 	_, b, err := a.opModes(from, to)
-	if err != nil {
+	if err != nil || from == to {
 		return err
 	}
 	src, dst := b[3+modeLen*(from-1):][:modeLen], b[3+modeLen*(to-1):][:modeLen]
-	n := modeLen
-	if !scanList {
-		n = mScan
+	copy(dst[mName+1:], src[mName+1:])
+	l := word(dst[mScan:])
+	switch {
+	case !scanList:
+		l = 0
+	case l != 0 && from <= maxScan && to <= maxScan:
+		l = l&^scanBit(from) | scanBit(to)
 	}
-	copy(dst[mName+1:n], src[mName+1:n])
+	setWord(dst[mScan:], l)
 	setSum(b, 2)
 	return nil
 }
 
-// MoveMode moves mode from to place to; those between close up. Every
-// setting that names a mode follows it.
+// MoveMode moves mode from to place to; those between close up.
 func (a *Archive) MoveMode(from, to int) error {
 	_, b, err := a.opModes(from, to)
 	if err != nil {
@@ -85,6 +93,12 @@ func (a *Archive) opModes(from, to int) (at int, b []byte, err error) {
 	if sum(a.Image[rwAt:rwSum+1]) != 0 {
 		return 0, nil, errors.New("radio-wide block: wrong checksum")
 	}
+	if _, err := a.Calls(); err != nil {
+		return 0, nil, err
+	}
+	if _, _, err := a.block(slotScan, typeScan, scanLen); err != nil && !errors.Is(err, errNone) {
+		return 0, nil, fmt.Errorf("scan options: %w", err)
+	}
 	return at, b, nil
 }
 
@@ -101,6 +115,19 @@ func (a *Archive) renumber(b []byte, order []int) error {
 		setWord(r[mScan:], is)
 	}
 	setSum(b, 2)
+	is := func(was int) int { return slices.Index(order, was) + 1 } // 0, none, for a deleted mode
+	if _, s, err := a.block(slotScan, typeScan, scanLen); err == nil && s[4] != 0xff {
+		s[4] = byte(is(int(s[4])+1) - 1)
+		setSum(s, scanLen-1)
+	}
+	if _, c, err := a.block(slotCalls, typeCalls, 0); err == nil {
+		for e := c[3:]; len(e) > 0; e = e[callLen:] {
+			e[cRev] = byte(is(int(e[cRev])))
+		}
+		setSum(c, 2)
+	}
+	e := &a.Image[rwEmergency]
+	*e = *e&0xc0 | byte(is(int(*e&0x3f)))
 	setSum(a.Image[rwAt:rwSum+1], rwSum-rwAt)
 	return nil
 }

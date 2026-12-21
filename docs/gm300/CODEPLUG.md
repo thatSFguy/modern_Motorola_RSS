@@ -156,6 +156,15 @@ The Radio Wide screen also shows the model's band (UHF 438.0-470.0 MHz),
 power (10 W), squelch (Coded) and mode count: they come from RSS's model
 file, by the model byte.
 
+### Signalling Radio Wide, mode operations, Priority 2 (CONFIRMED)
+
+Layouts and rules: ../spec/GM300.md. The saves: `sr_*` and `sg_*`
+(batch_signal.py, batch_signal2.py), `mm_*` (batch_modes.py), `mr_*` and
+`mp_*` (batch_refs.py); `TestSigWideMatchesRSS`, `TestSystemsMatchRSS`,
+`TestModeOpsMatchRSS` and `TestPriority2MatchesRSS` repeat them byte for
+byte. Limits: probe_wide.py. The names of the signalling types: RSS's
+screens for a real radio that has all six.
+
 ## Elsewhere
 
 - 0x12-0x76: the radio-wide block (options above), check byte 0x76. It also

@@ -48,6 +48,7 @@ type gmState struct {
 	Acc               gm300.Accessory
 	Calls             []gm300.Call
 	Systems           []gm300.System
+	SigWide           *gm300.SigWide // null when the archive has none
 	Choices           map[string][]string
 	Tones             []float64
 	PinFuncs          map[int][]string
@@ -73,7 +74,7 @@ func (s *session) gmState() (st gmState, err error) {
 	st = gmState{Name: s.name, Dir: s.dir, Serial: a.Serial(), Tones: gm300.Tones, PinFuncs: map[int][]string{},
 		Choices: map[string][]string{"squelch": gm300.SquelchTypes, "dpl": gm300.DPLCodes, "speed": gm300.ScanSpeeds,
 			"ext": gm300.ExtTypes(), "callTypes": gm300.CallTypes,
-			"ptt": gm300.PTTIDs, "sysCalls": gm300.SystemCalls, "horn": gm300.HornLights}}
+			"ptt": gm300.PTTIDs, "sysCalls": gm300.SystemCalls, "horn": gm300.HornLights, "emergency": gm300.Emergencies}}
 	for _, l := range was {
 		if !slices.Contains(is, l) {
 			st.Changes = append(st.Changes, "- "+l)
@@ -99,6 +100,9 @@ func (s *session) gmState() (st gmState, err error) {
 	if st.Calls == nil {
 		st.Calls = []gm300.Call{}
 	}
+	if w, err := a.SigWide(); err == nil {
+		st.SigWide = &w
+	}
 	st.Systems, _ = a.Systems()
 	if st.Systems == nil {
 		st.Systems = []gm300.System{}
@@ -115,18 +119,19 @@ func (s *session) getGM(w http.ResponseWriter, r *http.Request) {
 
 // gmChange is one change from the page. I is the entry it is about, from 0.
 type gmChange struct {
-	Op    string
-	I     int
-	After int  // addMode: the mode it goes after, 0 for the front
-	To    int  // moveMode, copyMode: the other mode, from 1
-	Scans bool // copyMode: the scan list too
-	Name  int
-	Mode  gm300.Mode
-	Scan  gm300.Scan
-	Wide  gm300.RadioWide
-	Call  gm300.Call
-	Sys   gm300.System
-	Acc   gm300.Accessory
+	Op      string
+	I       int
+	After   int  // addMode: the mode it goes after, 0 for the front
+	To      int  // moveMode, copyMode: the other mode, from 1
+	Scans   bool // copyMode: the scan list too
+	Name    int
+	Mode    gm300.Mode
+	Scan    gm300.Scan
+	Wide    gm300.RadioWide
+	Call    gm300.Call
+	Sys     gm300.System
+	SigWide gm300.SigWide
+	Acc     gm300.Accessory
 }
 
 func (c gmChange) apply(a *gm300.Archive) error {
@@ -149,6 +154,10 @@ func (c gmChange) apply(a *gm300.Archive) error {
 		return a.SetCall(c.I, c.Call)
 	case "system":
 		return a.SetSystem(c.I, c.Sys)
+	case "addSystem":
+		return a.AddSystem()
+	case "sigWide":
+		return a.SetSigWide(c.SigWide)
 	case "addCall":
 		return a.AddCall()
 	case "deleteCall":

@@ -311,9 +311,22 @@ func (a *Archive) SetMode(i int, m Mode) error {
 	if err := m.encode(r, bd, n, a.systems()); err != nil {
 		return fmt.Errorf("mode %d: %w", i+1, err)
 	}
+	if l := word(r[mScan:]); l != 0 { // as in RSS, with the Priority 2 mode
+		if s, err := a.Scan(); err == nil {
+			setWord(r[mScan:], l|scanBit(s.Priority2))
+		}
+	}
 	copy(b[3+modeLen*i:], r)
 	setSum(b, 2)
 	return nil
+}
+
+// scanBit is mode n's bit in a scan list, none for 0 and past the 16th.
+func scanBit(n int) uint16 {
+	if n < 1 || n > maxScan {
+		return 0
+	}
+	return 0x8000 >> (n - 1)
 }
 
 // systems is how many signalling systems the codeplug has.

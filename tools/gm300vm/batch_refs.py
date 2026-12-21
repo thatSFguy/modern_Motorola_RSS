@@ -10,11 +10,11 @@ from batch_signal import signal_wide
 
 
 def pick_n(label, n):
-    """Step LABEL down to mode N, reading the screen after each key."""
+    """Step LABEL down to mode N (0: Off), reading the screen after each key."""
     goto(label)
     for _ in range(12):
         v = value(label)
-        if re.match(r'0*%d\b' % n, v):
+        if re.match(r'0*%d\b' % n if n else 'Off', v):
             keys('ret'); time.sleep(0.4)
             return
         keys('down'); time.sleep(0.8)
@@ -46,7 +46,27 @@ def refs(choice, *fields, scanlist=False):
     return fn
 
 
+def pri2(*steps):
+    """Four modes, then in turn: a number sets Priority 2 (0 Off), a list is
+    the scan list of its first mode, downs on each row after it. The scan
+    lists of modes 1 and 4 are read after every step."""
+    def fn():
+        add(3); modes(dict(rx='454.00000', tot='010'), dict(rx='455.00000', tot='020'), dict(rx='456.00000', tot='030'), dict(rx='457.00000', tot='040'))
+        x = []
+        for s in steps:
+            if isinstance(s, int):
+                scan_options(); pick_n('Priority 2 Mode', s); x.append(text())
+            else:
+                scan(*s)
+            x += [scan(1), scan(4)]
+        return 4, x
+    return fn
+
+
 R = {
+    'mp_off': pri2([1, 1, 1, 0, 1], [4, 0, 1, 1, 1], 3, 0),
+    'mp_change': pri2([1, 1, 1, 0, 1], [4, 0, 1, 1, 1], 3, 2),
+    'mp_after': pri2(3, [1, 1, 1, 0, 1]),
     'mr_move': refs(2, '001', '003'),
     'mr_delete2': refs(3, '002'),
     'mr_delete3': refs(3, '003'),

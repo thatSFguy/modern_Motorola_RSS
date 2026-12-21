@@ -21,11 +21,58 @@ func synthetic(t *testing.T) *Archive {
 		at += len(b)
 	}
 	put(slotModes, 2, append([]byte{0x2f, 1, 0, 1}, make([]byte, 17)...)...)
-	put(slotSig, 2, append([]byte{0x5a, 1, 0}, make([]byte, 23)...)...)
+	put(slotSig, 2, append([]byte{0x5a, 1, 0, sysMDC, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xe0}, make([]byte, 11)...)...)
 	put(slotScan, scanLen-1, typeScan, 0x43, 54, 156, 0xff, 0x10, 0, 0, 0, 0, 0xff, 0xff, 0)
 	put(slotAcc, aSum, append([]byte{typeAcc, 6, 0, 0, 0, 0, 1, defaultDelay, 0, 0}, extTypes[0].pins[:]...)...)
+	a.Image[rwOpts2], a.Image[rwEmergency] = 0xe0, 0x80
 	setSum(a.Image[rwAt:rwSum+1], rwSum-rwAt)
+	copy(a.Image[timersAt:], []byte{0x56, 17, 0, 7, 7, 0, 0, 0, 0, 0, 0, 0x24, 4, 0, 0, 15, 0})
+	setSum(a.Image[timersAt:timersAt+timersLen], 2)
 	return a
+}
+
+// TestShiftMovesLists: the two lists that other signalling than MDC-1200
+// uses, whose addresses are in the block of timers, move with the blocks.
+func TestShiftMovesLists(t *testing.T) {
+	a := synthetic(t)
+	a.Image[modelAt], a.Image[familyAt], a.Image[bandAt] = 0x93, 0x1b, 0x49
+	setSum(a.Image[rwAt:rwSum+1], rwSum-rwAt)
+	at := a.slot(slotAcc) - radioBase + imageBase + accLen
+	l1, l2 := []byte{0x57, 1, 0, 0x11, 0xff, 0xff, 0xff, 6, 0x77}, []byte{0x58, 1, 0, 0x95, 0xff, 0xff, 0xff, 0x0a, 0x80, 0x80, 0, 0, 0}
+	copy(a.Image[at:], l1)
+	copy(a.Image[at+len(l1):], l2)
+	a.setSlot(slotList1, at-imageBase+radioBase)
+	a.setSlot(slotList2, at+len(l1)-imageBase+radioBase)
+	setSum(a.Image[timersAt:timersAt+timersLen], 2)
+	check := func(what string) {
+		t.Helper()
+		for _, c := range []struct {
+			slot int
+			want []byte
+		}{{slotList1, l1}, {slotList2, l2}} {
+			p := a.slot(c.slot) - radioBase + imageBase
+			if !bytes.Equal(a.Image[p:p+len(c.want)], c.want) {
+				t.Errorf("%s: the list of slot %#x is lost: % x", what, c.slot, a.Image[p:p+len(c.want)])
+			}
+		}
+		if _, err := a.SigWide(); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for _, s := range []struct {
+		what string
+		do   func() error
+	}{{"add mode", func() error { return a.AddMode(1, 1, 2) }}, {"add call", a.AddCall}, {"delete mode", func() error { return a.DeleteMode(1) }},
+		{"delete call", func() error { return a.DeleteCall(0) }}} {
+		if err := s.do(); err != nil {
+			t.Fatalf("%s: %v", s.what, err)
+		}
+		check(s.what)
+	}
+	a.Image[timersAt+3]++ // a block that is wrong already is not mended by accident
+	if a.AddMode(1, 1, 2) == nil {
+		t.Error("moved the blocks of an archive with a bad timers block")
+	}
 }
 
 func TestCallList(t *testing.T) {
