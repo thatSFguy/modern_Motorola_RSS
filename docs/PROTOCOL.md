@@ -42,7 +42,8 @@ ack is `00 24 00 0000`.
 ## A read, as RSS does it
 
 1. At 1200: 0x21; read 1 byte at 0x2D8C (codeplug byte 0x0C: '1' mobile,
-   '2' portable); read 1 byte at 0x103F (0xCB here, meaning unknown).
+   '2' portable); read 1 byte at 0x103F (0xCB here; probably the CPU's
+   CONFIG register, below).
 2. 0x2E 0x19, then 9600.
 3. Read 48 bytes at a time from 0x2D80 to 0x2FFF: the 640-byte codeplug
    RSS archives (codeplug offset = address − 0x2D80).
@@ -61,6 +62,23 @@ RSS reads the radio first (as above), then:
    the last frame is 6 bytes), each acked. Bytes 0x00–0x39 (serial
    number, model, and what look like alignment values) are never written.
 4. 0x23. The whole write took about 140 s at RSS's byte-at-a-time pace.
+
+## The addresses, and the CPU behind them
+
+Likely, not proven: the radio's CPU is a Motorola 68HC11, and these are its
+own addresses. CONFIG, its setup register, starts out at 0x103F on that
+family (Motorola's AN997). The [GM900](https://github.com/dankar/ardurib),
+whose owner read its firmware, has a 68HC11 with 640 bytes of EEPROM for all
+settings: the size of an M1225 codeplug.
+
+If so: 0x103F says how the chip is set up, not which radio it is, so another
+value there need not mean another model. And 0x1000–0x107F are the CPU's
+registers, some of which change by being read: mrss reads only 0x103F, as
+RSS does. Do not dump that range to look around.
+
+A write starts at codeplug 0x3A because that is where the second checked
+area starts (CODEPLUG.md); the serial number and the first area are not
+RSS's to change.
 
 ## Not yet known
 

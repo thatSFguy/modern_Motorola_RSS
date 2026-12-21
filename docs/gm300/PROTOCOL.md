@@ -52,6 +52,10 @@ they are not described here and mrss must never send them.
 An archive is this image, with bytes 010 and 011 replaced by the file's key
 and checksum (ARCHIVE.md).
 
+B600–B7FF is where several 68HC11 chips have their 512 bytes of EEPROM, so
+000–1FF is probably inside the CPU and 200–9FF in a chip beside it. Likely,
+not proven.
+
 ## A read, as RSS does it [RSS]
 
 1. At 952: 21, then 2E 04; the rest is at 7680.

@@ -59,7 +59,9 @@
   <div class="tabs" role="tablist" id="tabs"></div>
   <section data-tab="Modes" class="grid">
     <div class="panel list"><div id="modes"></div>
-      <div class="row"><button type="button" id="addMode">Add a copy</button><span class="note" id="modeCount"></span></div></div>
+      <div class="row"><button type="button" id="addMode">Add a copy</button><span class="note" id="modeCount"></span></div>
+      <div class="row"><button type="button" id="moveUp">Move up</button><button type="button" id="moveDown">Move down</button><button type="button" id="deleteMode">Delete</button></div>
+      <div class="row"><label for="copyTo">Copy settings to</label><select id="copyTo"></select><label><input type="checkbox" id="copyScans"> and scan list</label><button type="button" id="copyMode">Copy</button></div></div>
     <form class="panel" id="modeForm" autocomplete="off">
       <h2 id="modeTitle"></h2>
       <div class="row"><label class="k" for="name">Name (1–99)</label><input id="name" class="s" inputmode="numeric"></div>
@@ -174,6 +176,8 @@ function render() {
   }));
   $("modeCount").textContent = `${st.Modes.length} of ${st.Model.Modes}`;
   $("addMode").disabled = st.Modes.length >= st.Model.Modes;
+  $("moveUp").disabled = sel === 0; $("moveDown").disabled = sel === st.Modes.length - 1; $("deleteMode").disabled = st.Modes.length === 1;
+  fill($("copyTo"), st.Modes.map((m, i) => [i + 1, `${i + 1} (${m.Name})`]).filter(x => x[0] !== sel + 1)); $("copyMode").disabled = st.Modes.length === 1;
   fillMode(); fillScan(); fillWide(); fillAcc(); fillCalls(); fillSystems();
   $("changes").hidden = !st.Changed;
   $("changes").replaceChildren(el("strong", { textContent: "Changes since opened" }), el("ul", {}, ...(st.Changes || []).map(c => el("li", { textContent: c }))));
@@ -278,6 +282,10 @@ $("addMode").onclick = async () => {
   const used = st.Modes.map(m => m.Name); let n = 1; while (used.includes(n)) n++;
   if (await change({ Op: "addMode", I: sel, After: st.Modes.length, Name: n }, "Added.")) { sel = st.Modes.length - 1; render(); }
 };
+const move = async d => { const to = sel + 1 + d; if (await change({ Op: "moveMode", I: sel, To: to }, "Moved.")) { sel = to - 1; render(); } };
+$("moveUp").onclick = () => move(-1); $("moveDown").onclick = () => move(1);
+$("deleteMode").onclick = () => change({ Op: "deleteMode", I: sel }, "Deleted. The modes after it moved up.");
+$("copyMode").onclick = () => change({ Op: "copyMode", I: sel, To: Number($("copyTo").value), Scans: $("copyScans").checked }, "Copied.");
 $("addCall").onclick = () => change({ Op: "addCall" }, "Added.");
 $("revert").onclick = async () => { try { st = await api("/api/gm300/revert", {}); render(); say("Back to the file as opened.", "ok"); } catch (e) { say(e.message, "err"); } };
 $("save").onclick = async () => { try { const j = await api("/api/gm300/save", { Name: $("saveName").value.trim() }); say(`Saved ${j.path} at ${j.at}.`, "ok"); } catch (e) { say(e.message, "err"); } };

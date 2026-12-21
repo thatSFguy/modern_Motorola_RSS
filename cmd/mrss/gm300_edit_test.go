@@ -94,6 +94,30 @@ func TestGM300Edits(t *testing.T) {
 	if now, _ := os.ReadFile(in); string(now) != string(orig) {
 		t.Error("an edit changed the archive it read")
 	}
+	// Copy, move and delete, on a file with a second mode.
+	_, twoModes, _ := gmRun(t, "add", in)
+	_, twoModes, code := gmRun(t, "options", twoModes, "2", "tot=99", "scanlist=2")
+	if code != 0 {
+		t.Fatal("options on mode 2 failed")
+	}
+	for _, c := range []struct {
+		line      string
+		want, not string
+	}{
+		{"copy 2 1", "mode  1  name 1 ", "scans 2\nmode  2"},
+		{"copy 2 1 scanlist", "scans 2\nmode  2", ""},
+		{"move 2 1", "scans 1\nmode  2", ""},
+		{"delete 1", "scans 1\n", "mode  2"},
+	} {
+		f := strings.Fields(c.line)
+		text, out, code := gmRun(t, f[0], twoModes, f[1:]...)
+		if code != 0 || !strings.Contains(text, c.want) || !strings.Contains(text, "tot 99") || (c.not != "" && strings.Contains(text, c.not)) {
+			t.Errorf("%s: exit %d, prints %q", c.line, code, text)
+		}
+		if _, err := os.Stat(out); err != nil {
+			t.Errorf("%s: %v", c.line, err)
+		}
+	}
 	_, two, _ := gmRun(t, "calls", in, "add")
 	if text, _, code := gmRun(t, "calls", two, "delete=1"); code != 0 || strings.Contains(text, "call 1") {
 		t.Errorf("delete: exit %d, %q", code, text)
@@ -106,7 +130,7 @@ func TestGM300EditRefuse(t *testing.T) {
 	in := gmTestFile(t)
 	for _, line := range []string{
 		"set 1", "set 1 x", "set 1 155", "set 2 460", "set 1 460 x", "squelch 1", "squelch 1 pl", "squelch 1 tpl:100.1",
-		"squelch 1 dpl:024", "alias 1", "alias 1 HELLO", "alias 1 100", "alias 0 1", "add 2", "add x", "add 1 1 2 3",
+		"squelch 1 dpl:024", "copy 1", "copy 1 2", "copy 1 x", "move 1 2", "move 1", "delete", "delete 1", "delete 3", "delete 1 2", "alias 1", "alias 1 HELLO", "alias 1 100", "alias 0 1", "add 2", "add x", "add 1 1 2 3",
 		"options 1", "options 1 busy", "options 1 busy=maybe", "options 1 vox=on", "options 1 tot=300", "options 1 rxsys=4", "options 1 scanlist=2", "options 1 scanlist=x",
 		"scan", "scan speed=warp", "scan nothing=1", "scan hang=x", "radiowide", "radiowide a=1", "radiowide rekey=5",
 		"accessories", "accessories type=toaster", "accessories pin5=NULL", "accessories pin4.color=red", "accessories delay=x", "accessories pin4.level=5", "accessories x=1",

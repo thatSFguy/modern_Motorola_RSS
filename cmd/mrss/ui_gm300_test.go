@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,20 @@ func TestGM300UI(t *testing.T) {
 	if len(st.Modes) != 2 || st.Modes[1].Name != 5 {
 		t.Errorf("addMode: %+v", st.Modes)
 	}
+	first := st.Modes[0].Name
+	edit(gmChange{Op: "moveMode", I: 0, To: 2})
+	if st.Modes[0].Name != 5 || st.Modes[1].Name != first {
+		t.Errorf("moveMode: %+v", st.Modes)
+	}
+	edit(gmChange{Op: "copyMode", I: 1, To: 1, Scans: true})
+	if st.Modes[0].Name != 5 || !reflect.DeepEqual(st.Modes[0].ScanList, st.Modes[1].ScanList) || st.Modes[0].TOT != st.Modes[1].TOT {
+		t.Errorf("copyMode: %+v", st.Modes)
+	}
+	edit(gmChange{Op: "deleteMode", I: 0})
+	if len(st.Modes) != 1 || st.Modes[0].Name != first {
+		t.Errorf("deleteMode: %+v", st.Modes)
+	}
+	edit(gmChange{Op: "addMode", After: 1, Name: 5})
 	sc := st.Scan
 	sc.TalkBack = !sc.TalkBack
 	edit(gmChange{Op: "scan", Scan: sc})

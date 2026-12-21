@@ -31,6 +31,29 @@ has not been tried on a Mac.
 3. Other models and families: docs/MODELS.md (P1225, R1225, other M1225
    bands), docs/gm300/ (GM300 family) and the CDM750/1250 (not started).
 
+## Other people's programmers for nearby Motorola radios
+
+Read on 2026-12-21. Neither covers a radio mrss does.
+
+- [ardurib](https://github.com/dankar/ardurib) (MIT): the GM900 VHF, by an
+  Arduino on the radio's SB9600 bus. Another bus, other frames; its author
+  says the GM300, M10, M120 and M130 are a different family. An mrss GM900
+  would need that hardware, or a RIB with a busy line.
+- [MCprog](https://github.com/dg1yfe/MCprog) (GPL-3: take facts, not code):
+  the MC micro and the Radius M110 (not our M10/M120). Digits are '0'+n as
+  ours, the rest differs: 1200 baud, odd parity, other commands, no check
+  byte.
+
+Worth having in mind when a GM300 or a new 1225 is first on the cable:
+
+- Those radios answer only with RTS on and DTR **off**. The 1225 cable works
+  with both on; if a GM300 stays silent, try DTR off before anything else.
+- After an error some answer nothing more until switched off and on.
+- An address past the end can return data from the start instead of an error:
+  a read that "works" there proves nothing.
+- Their EEPROM writes took up to 60 ms a byte. mrss's 16-byte frames would
+  still fit its 1.5 s wait for an answer; longer frames would not.
+
 ## UI
 
 Decided 2026-12-19: stay with the browser UI (stdlib only); a native

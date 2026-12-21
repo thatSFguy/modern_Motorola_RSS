@@ -117,7 +117,9 @@ func (s *session) getGM(w http.ResponseWriter, r *http.Request) {
 type gmChange struct {
 	Op    string
 	I     int
-	After int // addMode, moveMode: the mode it goes after, 0 for the front
+	After int  // addMode: the mode it goes after, 0 for the front
+	To    int  // moveMode, copyMode: the other mode, from 1
+	Scans bool // copyMode: the scan list too
 	Name  int
 	Mode  gm300.Mode
 	Scan  gm300.Scan
@@ -133,6 +135,12 @@ func (c gmChange) apply(a *gm300.Archive) error {
 		return a.SetMode(c.I, c.Mode)
 	case "addMode":
 		return a.AddMode(c.After, c.I+1, c.Name)
+	case "copyMode":
+		return a.CopyMode(c.I+1, c.To, c.Scans)
+	case "moveMode":
+		return a.MoveMode(c.I+1, c.To)
+	case "deleteMode":
+		return a.DeleteMode(c.I + 1)
 	case "scan":
 		return a.SetScan(c.Scan)
 	case "wide":

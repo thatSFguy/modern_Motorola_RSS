@@ -14,6 +14,9 @@ import (
 const gm300Usage = `  GM300-family archives (GM300, M10, M120, M130, GR300; files only, no radio) take:
   mrss show ARCHIVE                  everything mrss reads
   mrss set|squelch|delete            as above
+  mrss copy ARCHIVE OUT FROM TO [scanlist]   give mode TO all of FROM but its name
+                                     (and the scan list, unless you ask for it)
+  mrss move ARCHIVE OUT FROM TO      move mode FROM to place TO; scan lists follow
   mrss alias ARCHIVE OUT MODE N      a mode's name, a number 1-99
   mrss add ARCHIVE OUT [FROM [AFTER [N]]]   a new mode: a copy of mode FROM (1), after
                                      mode AFTER (the last), named N
@@ -38,6 +41,7 @@ const gm300Usage = `  GM300-family archives (GM300, M10, M120, M130, GR300; file
 // gm300Edits are the commands that change a GM300-family archive.
 var gm300Edits = map[string]func(*gm300.Archive, []string) error{
 	"set": gmSet, "squelch": gmSquelch, "alias": gmName, "add": gmAdd,
+	"copy": gmCopy, "move": gmMove, "delete": gmDelete,
 	"options": gmOptions, "scan": gmScan, "radiowide": gmWide,
 	"accessories": gmAcc, "calls": gmCalls, "signalling": gmSig,
 }
@@ -165,6 +169,61 @@ func gmAdd(a *gm300.Archive, args []string) error {
 	}
 	fmt.Println(gmModeText(v[1]+1, ms[v[1]]))
 	return nil
+}
+
+// gmNums reads the mode numbers a command takes, and no more.
+func gmNums(args []string, n int, usage string) ([]int, error) {
+	if len(args) != n {
+		return nil, errors.New(usage)
+	}
+	v := make([]int, n)
+	for i, s := range args {
+		var err error
+		if v[i], err = strconv.Atoi(s); err != nil {
+			return nil, fmt.Errorf("%q: give a mode number", s)
+		}
+	}
+	return v, nil
+}
+
+// gmList prints every mode, after a command that renumbers them.
+func gmList(a *gm300.Archive, err error) error {
+	if err != nil {
+		return err
+	}
+	ms, err := a.Modes()
+	for i, m := range ms {
+		fmt.Println(gmModeText(i+1, m))
+	}
+	return err
+}
+
+func gmCopy(a *gm300.Archive, args []string) error {
+	scan := len(args) == 3 && args[2] == "scanlist"
+	if scan {
+		args = args[:2]
+	}
+	v, err := gmNums(args, 2, "copy ARCHIVE OUT FROM TO [scanlist]")
+	if err != nil {
+		return err
+	}
+	return gmList(a, a.CopyMode(v[0], v[1], scan))
+}
+
+func gmMove(a *gm300.Archive, args []string) error {
+	v, err := gmNums(args, 2, "move ARCHIVE OUT FROM TO")
+	if err != nil {
+		return err
+	}
+	return gmList(a, a.MoveMode(v[0], v[1]))
+}
+
+func gmDelete(a *gm300.Archive, args []string) error {
+	v, err := gmNums(args, 1, "delete ARCHIVE OUT MODE")
+	if err != nil {
+		return err
+	}
+	return gmList(a, a.DeleteMode(v[0]))
 }
 
 func gmOptions(a *gm300.Archive, args []string) error {
