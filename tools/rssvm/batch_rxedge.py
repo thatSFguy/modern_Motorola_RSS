@@ -8,6 +8,7 @@ guesses (thirds of the band), TX mid-band. Bases are on the floppy
 import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vm import *
+from batch_p1225 import room, check
 
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(R, 'archives', 'vm', 'r1225.img')
@@ -39,6 +40,7 @@ for base, tag, tx, rxs in PLAN:
         n = 'ME%s%02d' % (tag, i + 1)
         if os.path.exists(os.path.join(OUT, n)):
             continue
+        room(b for b, _, _, _ in PLAN)
         try:
             fresh(base, 'f5')
             keys(*['tab'] * 3); typ(rx); keys('tab'); time.sleep(1)
@@ -46,7 +48,7 @@ for base, tag, tx, rxs in PLAN:
             shot('e_' + n)
             save(n)
             time.sleep(2)
-            print(n, base, rx, tx, 'saved' if saved(n) else 'NOT saved', flush=True)
+            check(n, '%s %s %s' % (base, rx, tx))
         except SystemExit as e:
             print(n, 'failed', e, flush=True); shot('fail_' + n)
             keys('esc'); time.sleep(1); keys('esc'); time.sleep(1)

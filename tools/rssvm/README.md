@@ -17,6 +17,12 @@ Nothing of Motorola's is here. Set up once, in the gitignored archives/vm:
 Then `tools/rssvm/boot.sh &`, wait about 90 s, `python3 -I tools/rssvm/vm.py "start()"`.
 Keep the saved archives in archives/rss-oracle, not /tmp: a reboot loses them.
 
+The floppy's root folder holds 224 files at most; RSS then cannot save,
+and says nothing. The batches call `floppy.make_room()` before each save,
+which swaps in a pruned copy (bases and files not yet copied out) over
+QMP and keeps the full image as `r1225-full-<time>.img`. A save that does
+not reach the floppy stops the batch (`check()`).
+
 ## RSS against a simulated radio
 
 RSS talks to the radio on COM2. Boot with COM2 on a socket:

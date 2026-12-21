@@ -7,7 +7,7 @@ An R1225 save asks no phone-list question.
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vm import *
-from batch_p1225 import OUT, saved
+from batch_p1225 import OUT, room, check
 
 # Tab counts from the mode list on the R1225 Mode screen.
 T = {'alias': 1, 'tot': 10, 'xpand': 11, 'power': 12}
@@ -117,6 +117,7 @@ def run(plan):
     for n, base, screen, seq in plan:
         if os.path.exists(os.path.join(OUT, n)):
             continue
+        room(b for _, b, _, _ in plan)
         try:
             fresh(base, screen)
             for k in seq:
@@ -128,7 +129,7 @@ def run(plan):
             shot('e_' + n)
             keys('ctrl-s'); time.sleep(4)
             dialog(n); time.sleep(6)
-            print(n, base, 'saved' if saved(n) else 'NOT saved', flush=True)
+            check(n, base)
         except SystemExit as e:
             print(n, 'failed', e, flush=True); shot('fail_' + n)
             keys('esc'); time.sleep(1); keys('esc'); time.sleep(1)

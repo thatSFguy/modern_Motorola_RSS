@@ -9,10 +9,26 @@ repertoire: answered No, which saves the codeplug as it is.
 import os, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vm import *
+import floppy
 
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 IMG = os.path.join(R, 'archives', 'vm', 'r1225.img')
 OUT = os.path.join(R, 'archives', 'rss-oracle-models')
+
+
+def room(bases):
+    """Before a save: keep the floppy's root folder from filling (floppy.py)."""
+    floppy.make_room(IMG, OUT, set(bases), os.path.join(V, 'qmp.sock'))
+
+
+def check(n, base):
+    """After a save: stop the batch if RSS did not write it."""
+    ok = saved(n)
+    print(n, base, 'saved' if ok else 'NOT saved', flush=True)
+    if not ok:
+        shot('notsaved_' + n)
+        # not SystemExit: the loops catch that to recover a stuck screen
+        raise RuntimeError('%s not saved: see shots/notsaved_%s.png' % (n, n))
 
 # Tab counts from the mode list on the P1225 LCD Mode screen (MPD).
 T = {'chtype': 3, 'power': 15, 'vox': 16, 'bsave': 17}
@@ -72,6 +88,7 @@ def run(plan):
     for n, base, screen, seq in plan:
         if os.path.exists(os.path.join(OUT, n)):
             continue
+        room(b for _, b, _, _ in plan)
         try:
             fresh(base, screen)
             for k in seq:
@@ -84,7 +101,7 @@ def run(plan):
             keys('ctrl-s'); time.sleep(4)
             keys('n'); time.sleep(3)  # the phone repertoire warning
             dialog(n); time.sleep(6)
-            print(n, base, 'saved' if saved(n) else 'NOT saved', flush=True)
+            check(n, base)
         except SystemExit as e:
             print(n, 'failed', e, flush=True); shot('fail_' + n)
             keys('esc'); time.sleep(1); keys('esc'); time.sleep(1)
